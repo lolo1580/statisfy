@@ -14,9 +14,9 @@ const { prismaMock } = vi.hoisted(() => {
       artist: { findMany: vi.fn() },
       track: { findMany: vi.fn() },
       album: { findMany: vi.fn() },
-      userDailyStat: { findMany: vi.fn() },
-      userArtistDailyStat: { findMany: vi.fn() },
-      userTrackDailyStat: { findMany: vi.fn() },
+      userDailyStat: { findMany: vi.fn(), findFirst: vi.fn() },
+      userArtistDailyStat: { findMany: vi.fn(), findFirst: vi.fn() },
+      userTrackDailyStat: { findMany: vi.fn(), findFirst: vi.fn() },
       $queryRaw: vi.fn(),
     },
   };
@@ -24,6 +24,7 @@ const { prismaMock } = vi.hoisted(() => {
 
 vi.mock("@/lib/db", () => ({ prisma: prismaMock }));
 
+import { startOfLocalDay } from "@/lib/format";
 import {
   getDailyStats,
   getListeningBehavior,
@@ -35,6 +36,7 @@ import {
   getTopGenresBoth,
   getTopTracksBoth,
   getWeeklyHourStats,
+  getWrappedExtras,
 } from "@/lib/stats";
 
 /** Index de tranche de 15 min (comme `getTimeBuckets`). */
@@ -50,6 +52,17 @@ beforeEach(() => {
   prismaMock.userDailyStat.findMany.mockResolvedValue([]);
   prismaMock.userArtistDailyStat.findMany.mockResolvedValue([]);
   prismaMock.userTrackDailyStat.findMany.mockResolvedValue([]);
+  // Les contrôles de fraîcheur interrogent le dernier jour agrégé.
+  prismaMock.userDailyStat.findFirst.mockResolvedValue({ day: "2026-10-27" });
+  prismaMock.userArtistDailyStat.findFirst.mockResolvedValue({
+    day: "2026-10-27",
+  });
+  prismaMock.userTrackDailyStat.findFirst.mockResolvedValue({
+    day: "2026-10-27",
+  });
+  prismaMock.play.findFirst.mockResolvedValue({
+    playedAt: new Date("2026-10-27T12:00:00Z"),
+  });
 });
 
 afterEach(() => {
@@ -100,14 +113,13 @@ describe("agrégats quotidiens matérialisés", () => {
 
     const days = await getDailyStats("u1", "Europe/Paris", {
       days: null,
-      from: new Date("2026-10-16T00:00:00Z"),
-      to: new Date("2026-10-18T00:00:00Z"),
+      from: startOfLocalDay("Europe/Paris", new Date("2026-10-16T12:00:00Z")),
+      to: startOfLocalDay("Europe/Paris", new Date("2026-10-18T12:00:00Z")),
     });
 
     expect(days).toEqual([
       { day: "2026-10-16", plays: 2, msPlayed: 1_000 },
       { day: "2026-10-17", plays: 3, msPlayed: 2_000 },
-      { day: "2026-10-18", plays: 0, msPlayed: 0 },
     ]);
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
   });
@@ -127,10 +139,7 @@ describe("agrégats quotidiens matérialisés", () => {
       to: new Date("2026-10-17T00:00:00Z"),
     });
 
-    expect(days).toEqual([
-      { day: "2026-10-16", plays: 1, msPlayed: 500 },
-      { day: "2026-10-17", plays: 0, msPlayed: 0 },
-    ]);
+    expect(days).toEqual([{ day: "2026-10-16", plays: 1, msPlayed: 500 }]);
     expect(prismaMock.userDailyStat.findMany).not.toHaveBeenCalled();
     expect(prismaMock.userArtistDailyStat.findMany).toHaveBeenCalledWith({
       where: { userId: "u1", artistId: "a1" },
@@ -151,10 +160,7 @@ describe("agrégats quotidiens matérialisés", () => {
       to: new Date("2026-10-17T00:00:00Z"),
     });
 
-    expect(days).toEqual([
-      { day: "2026-10-16", plays: 1, msPlayed: 500 },
-      { day: "2026-10-17", plays: 0, msPlayed: 0 },
-    ]);
+    expect(days).toEqual([{ day: "2026-10-16", plays: 1, msPlayed: 500 }]);
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
   });
 
@@ -239,6 +245,30 @@ describe("getWeeklyHourStats", () => {
     expect(grid[5][22]).toBe(4); // samedi
     expect(grid[6][2]).toBe(1); // dimanche
     expect(max).toBe(4);
+  });
+});
+
+describe("getWrappedExtras", () => {
+  it("préremplit les jours sans écoute pour garder une échelle continue", async () => {
+    prismaMock.$queryRaw.mockResolvedValue([
+      { bucket: bucket("2026-10-06T12:00:00Z"), plays: 2, msPlayed: 1_000 },
+    ]);
+
+    const extras = await getWrappedExtras("u1", "UTC", {
+      days: null,
+      from: new Date("2026-10-01T00:00:00Z"),
+      to: new Date("2026-10-08T00:00:00Z"),
+    });
+
+    expect(extras.daily).toHaveLength(7);
+    expect(extras.daily[0]).toEqual({
+      key: "2026-10-01",
+      plays: 0,
+      msPlayed: 0,
+    });
+    expect(extras.daily.at(-1)?.key).toBe("2026-10-07");
+    expect(extras.activeDays).toBe(1);
+    expect(extras.busiestDay?.key).toBe("2026-10-06");
   });
 });
 

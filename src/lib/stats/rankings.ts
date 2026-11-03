@@ -2,6 +2,7 @@ import "server-only";
 
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db";
+import { aggregatesAreFresh } from "./daily-store";
 import {
   buildWhere,
   parseGenres,
@@ -46,8 +47,8 @@ export async function getTopTracks(
     _sum: { msPlayed: true },
     orderBy:
       metric === "time"
-        ? { _sum: { msPlayed: "desc" } }
-        : { _count: { trackId: "desc" } },
+        ? [{ _sum: { msPlayed: "desc" } }, { trackId: "asc" }]
+        : [{ _count: { trackId: "desc" } }, { trackId: "asc" }],
     take: limit,
   });
   if (grouped.length === 0) return [];
@@ -227,7 +228,13 @@ async function rankedIds(
   timeZone?: string,
 ): Promise<{ plays: RankedId[]; time: RankedId[] }> {
   const bounds = timeZone ? rangeDayBounds(range, timeZone) : null;
-  if (bounds) return rankedAggregateIds(userId, bounds, limit, column);
+  if (bounds && timeZone) {
+    const kind = column === "trackId" ? "track" : "artist";
+    if (await aggregatesAreFresh(userId, timeZone, kind, bounds.toDay)) {
+      const result = await rankedAggregateIds(userId, bounds, limit, column);
+      if (result.plays.length > 0 || result.time.length > 0) return result;
+    }
+  }
   return rankedPlayIds(userId, range, limit, column);
 }
 
@@ -323,8 +330,8 @@ export async function getTopArtists(
     _sum: { msPlayed: true },
     orderBy:
       metric === "time"
-        ? { _sum: { msPlayed: "desc" } }
-        : { _count: { artistId: "desc" } },
+        ? [{ _sum: { msPlayed: "desc" } }, { artistId: "asc" }]
+        : [{ _count: { artistId: "desc" } }, { artistId: "asc" }],
     take: limit,
   });
   if (grouped.length === 0) return [];
@@ -367,7 +374,7 @@ export async function getTopAlbums(
 ): Promise<TopAlbum[]> {
   const where: Prisma.PlayWhereInput = {
     ...buildWhere(userId, range),
-    albumId: { not: null },
+    ...(range.albumId ? {} : { albumId: { not: null } }),
   };
   const grouped = await prisma.play.groupBy({
     by: ["albumId"],
@@ -376,8 +383,8 @@ export async function getTopAlbums(
     _sum: { msPlayed: true },
     orderBy:
       metric === "time"
-        ? { _sum: { msPlayed: "desc" } }
-        : { _count: { albumId: "desc" } },
+        ? [{ _sum: { msPlayed: "desc" } }, { albumId: "asc" }]
+        : [{ _count: { albumId: "desc" } }, { albumId: "asc" }],
     take: limit,
   });
 
@@ -416,7 +423,17 @@ async function collectGenreTotals(
 
   let grouped: Array<{ artistId: string; plays: number; msPlayed: number }>;
 
-  if (bounds) {
+  const canUseAggregates =
+    bounds !== null &&
+    Boolean(timeZone) &&
+    (await aggregatesAreFresh(
+      userId,
+      timeZone as string,
+      "artist",
+      bounds?.toDay,
+    ));
+
+  if (canUseAggregates && bounds) {
     const conditions: Prisma.Sql[] = [Prisma.sql`"userId" = ${userId}`];
     if (bounds.fromDay) {
       conditions.push(Prisma.sql`"day" >= ${bounds.fromDay}`);
@@ -442,6 +459,10 @@ async function collectGenreTotals(
       msPlayed: Number(row.msPlayed),
     }));
   } else {
+    grouped = [];
+  }
+
+  if (grouped.length === 0) {
     // Pas de `take` : les genres doivent agréger **tous** les artistes écoutés,
     // sinon les genres des artistes hors du top-100 (par écoutes) disparaissent
     // et le classement est faussé.
@@ -497,9 +518,11 @@ function rankGenres(
       plays: value.plays,
       msPlayed: value.msPlayed,
     }))
-    .sort((a, b) =>
-      metric === "time" ? b.msPlayed - a.msPlayed : b.plays - a.plays,
-    )
+    .sort((a, b) => {
+      const primary =
+        metric === "time" ? b.msPlayed - a.msPlayed : b.plays - a.plays;
+      return primary !== 0 ? primary : a.genre.localeCompare(b.genre);
+    })
     .slice(0, limit);
 }
 

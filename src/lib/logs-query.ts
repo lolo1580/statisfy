@@ -65,9 +65,14 @@ export function logWhere(
     if (gte) createdAt.gte = gte;
   }
   if (filters.to) {
-    const next = nextLocalDayKey(filters.to);
-    const lt = next ? startOfLocalDayKey(timeZone, next) : null;
-    if (lt) createdAt.lt = lt;
+    // Valide la date avant de calculer le jour suivant : une date impossible
+    // (`2026-13-01`) doit être ignorée, pas élargir la plage.
+    const toStart = startOfLocalDayKey(timeZone, filters.to);
+    if (toStart) {
+      const next = nextLocalDayKey(filters.to);
+      const lt = next ? startOfLocalDayKey(timeZone, next) : null;
+      if (lt) createdAt.lt = lt;
+    }
   }
   if (createdAt.gte || createdAt.lt) where.createdAt = createdAt;
 

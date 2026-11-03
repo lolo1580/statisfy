@@ -21,19 +21,15 @@ export function formatNumber(value: number, locale: string = "en"): string {
 }
 
 /**
- * Décalage (ms) d'un fuseau IANA par rapport à UTC à un instant donné.
- * Positif à l'est de Greenwich.
- */
-/**
  * Décale (ms) d'un fuseau IANA par rapport à UTC à un instant donné.
  * Positif à l'est de Greenwich.
  *
- * Le résultat est mémorisé par fuseau et par **heure** UTC : les changements
- * d'heure n'interviennent qu'une à deux fois par an, donc ce cache reste correct
- * partout sauf au maximum l'heure de bascule. La taille du cache est bornée.
+ * Le résultat est mémorisé par fuseau et par tranche de **15 minutes** UTC :
+ * les décalages modernes sont des multiples de 15 minutes, y compris les
+ * transitions à `:30`/`:45`. La taille du cache est bornée.
  */
 const OFFSET_CACHE = new Map<string, number>();
-const CACHE_STEP_MS = 3_600_000;
+const CACHE_STEP_MS = 15 * 60 * 1000;
 const OFFSET_CACHE_MAX = 20_000;
 
 export function getTimezoneOffsetMs(
@@ -101,19 +97,45 @@ export function hourOf(
   return new Date(date.getTime() + offset).getUTCHours();
 }
 
-/** Instant (UTC) correspondant à minuit local pour une date locale donnée. */
+/**
+ * Instant (UTC) du premier moment de la date locale demandée.
+ *
+ * Dans certains fuseaux, minuit n'existe pas le jour du changement d'heure
+ * (passage de 00:00 à 01:00). On cherche alors le premier instant dont la
+ * date locale est bien `year-month-day`, ce qui donne 01:00 dans ce cas.
+ */
 function localMidnight(
   timeZone: string,
   year: number,
   month: number,
   day: number,
 ): Date {
+  const target = Date.UTC(year, month, day);
   const utcGuess = Date.UTC(year, month, day, 0, 0, 0);
-  // Le décalage peut différer à la date cible (changement d'heure) : on affine.
-  let offset = getTimezoneOffsetMs(timeZone, new Date(utcGuess));
-  let instant = utcGuess - offset;
-  offset = getTimezoneOffsetMs(timeZone, new Date(instant));
-  instant = utcGuess - offset;
+  let instant = utcGuess - getTimezoneOffsetMs(timeZone, new Date(utcGuess));
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const local = localParts(timeZone, new Date(instant));
+    const localDay = Date.UTC(local.year, local.month, local.day);
+
+    if (localDay < target) {
+      instant += 3_600_000;
+      continue;
+    }
+    if (localDay > target) {
+      instant -= 3_600_000;
+      continue;
+    }
+
+    // On est sur le bon jour : vérifie que l'instant précédent appartenait
+    // bien à la veille. Sinon on est encore dans l'heure précédente.
+    const previous = localParts(timeZone, new Date(instant - 1));
+    const previousDay = Date.UTC(previous.year, previous.month, previous.day);
+    if (previousDay < target) return new Date(instant);
+
+    instant -= 3_600_000;
+  }
+
   return new Date(instant);
 }
 
@@ -167,11 +189,22 @@ export function startOfLocalDayKey(timeZone: string, key: string): Date | null {
 export function nextLocalDayKey(key: string): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
   if (!match) return null;
-  const date = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1),
-  );
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toISOString().slice(0, 10);
+
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const next = new Date(Date.UTC(year, month, day + 1));
+  if (Number.isNaN(next.getTime())) return null;
+  return next.toISOString().slice(0, 10);
 }
 
 /** Début de la semaine locale (lundi). */
@@ -252,9 +285,16 @@ export function formatRelative(
 }
 
 /**
- * Libellé court d'un jour (`YYYY-MM-DD` → `JJ/MM/AA`), indépendant de la
- * locale : utilisé sur les axes de graphiques où l'espace est contraint.
+ * Libellé court d'un jour (`YYYY-MM-DD`), localisé pour les axes de
+ * graphiques où l'espace est contraint.
  */
-export function formatDayShort(isoDay: string): string {
-  return `${isoDay.slice(8, 10)}/${isoDay.slice(5, 7)}/${isoDay.slice(2, 4)}`;
+export function formatDayShort(isoDay: string, locale: string = "en"): string {
+  const date = new Date(`${isoDay}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return isoDay;
+  return new Intl.DateTimeFormat(locale, {
+    day: "2-digit",
+    month: "2-digit",
+    year: "2-digit",
+    timeZone: "UTC",
+  }).format(date);
 }

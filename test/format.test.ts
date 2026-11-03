@@ -6,6 +6,7 @@ import {
   formatRelative,
   getTimezoneOffsetMs,
   hourOf,
+  nextLocalDayKey,
   startOfLocalDay,
   startOfLocalMonth,
   startOfLocalWeek,
@@ -122,5 +123,30 @@ describe("startOfLocal*", () => {
         new Date("2026-01-15T10:00:00Z"),
       ).toISOString(),
     ).toBe("2026-01-14T23:00:00.000Z");
+  });
+
+  it("gère les minuits locaux inexistants (DST à minuit)", () => {
+    // Santiago et La Havane passent de 00:00 à 01:00 : le premier instant du
+    // jour est 01:00 locale, pas 23:00 la veille.
+    expect(
+      startOfLocalDay(
+        "America/Santiago",
+        new Date("2026-09-06T12:00:00Z"),
+      ).toISOString(),
+    ).toBe("2026-09-06T04:00:00.000Z");
+    expect(
+      startOfLocalDay(
+        "America/Havana",
+        new Date("2026-03-08T12:00:00Z"),
+      ).toISOString(),
+    ).toBe("2026-03-08T05:00:00.000Z");
+  });
+});
+
+describe("nextLocalDayKey", () => {
+  it("rejette les dates impossibles", () => {
+    expect(nextLocalDayKey("2026-13-01")).toBeNull();
+    expect(nextLocalDayKey("2026-02-30")).toBeNull();
+    expect(nextLocalDayKey("2026-12-31")).toBe("2027-01-01");
   });
 });

@@ -2,6 +2,7 @@ import "server-only";
 
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db";
+import { dayKey } from "../format";
 import type { DailyStat } from "./timeline";
 
 /**
@@ -226,6 +227,24 @@ export async function refreshUserStatsForRange(
   );
 }
 
+/** Supprime les agrégats d'un utilisateur (repli forcé sur `Play`). */
+export async function dropUserStats(userId: string): Promise<void> {
+  await prisma.$transaction([
+    prisma.userDailyStat.deleteMany({ where: { userId } }),
+    prisma.userArtistDailyStat.deleteMany({ where: { userId } }),
+    prisma.userTrackDailyStat.deleteMany({ where: { userId } }),
+  ]);
+}
+
+/** Supprime tous les agrégats (repli forcé sur `Play` pour toute l'instance). */
+export async function dropAllStats(): Promise<void> {
+  await prisma.$transaction([
+    prisma.userDailyStat.deleteMany({}),
+    prisma.userArtistDailyStat.deleteMany({}),
+    prisma.userTrackDailyStat.deleteMany({}),
+  ]);
+}
+
 /** Recalcule tous les comptes (backfill, changement global de seuil). */
 export async function refreshAllUserStats(): Promise<number> {
   const users = await prisma.user.findMany({ select: { id: true } });
@@ -233,6 +252,64 @@ export async function refreshAllUserStats(): Promise<number> {
     await refreshUserStats(user.id);
   }
   return users.length;
+}
+
+/** Dernier jour local où l'utilisateur possède une écoute comptée. */
+export async function getLatestCountedPlayDay(
+  userId: string,
+  timeZone: string,
+): Promise<string | null> {
+  const row = await prisma.play.findFirst({
+    where: { userId, counted: true },
+    orderBy: { playedAt: "desc" },
+    select: { playedAt: true },
+  });
+  return row ? dayKey(row.playedAt, timeZone) : null;
+}
+
+/** Dernier jour présent dans une table d'agrégats (toutes entités confondues). */
+export async function getLastAggregateDay(
+  userId: string,
+  kind: "user" | "artist" | "track",
+): Promise<string | null> {
+  if (kind === "user") {
+    const row = await prisma.userDailyStat.findFirst({
+      where: { userId },
+      orderBy: { day: "desc" },
+      select: { day: true },
+    });
+    return row?.day ?? null;
+  }
+  if (kind === "artist") {
+    const row = await prisma.userArtistDailyStat.findFirst({
+      where: { userId },
+      orderBy: { day: "desc" },
+      select: { day: true },
+    });
+    return row?.day ?? null;
+  }
+  const row = await prisma.userTrackDailyStat.findFirst({
+    where: { userId },
+    orderBy: { day: "desc" },
+    select: { day: true },
+  });
+  return row?.day ?? null;
+}
+
+/** Vrai si les agrégats couvrent bien la dernière écoute de l'utilisateur. */
+export async function aggregatesAreFresh(
+  userId: string,
+  timeZone: string,
+  kind: "user" | "artist" | "track",
+  expectedDay?: string,
+): Promise<boolean> {
+  const lastAggregateDay = await getLastAggregateDay(userId, kind);
+  if (expectedDay) {
+    return Boolean(lastAggregateDay && lastAggregateDay >= expectedDay);
+  }
+  const latestPlayDay = await getLatestCountedPlayDay(userId, timeZone);
+  if (!latestPlayDay) return lastAggregateDay === null;
+  return Boolean(lastAggregateDay && lastAggregateDay >= latestPlayDay);
 }
 
 function toDailyStats(

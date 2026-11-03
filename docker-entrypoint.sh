@@ -90,11 +90,19 @@ if ! (cd /app/prisma-cli && ./node_modules/.bin/prisma db execute --file prisma/
 fi
 
 echo "→ Vérification des agrégats quotidiens…"
-# Première exécution après mise à jour : la table existe (migration) mais est
-# vide. On la remplit une fois en SQL (l'image standalone n'embarque pas tsx).
-# En cas d'échec, l'application retombe sur les écoutes brutes.
+# Première exécution après mise à jour, ou agrégats incohérents : on les
+# reconstruit en SQL (l'image standalone n'embarque pas tsx). En cas d'échec,
+# l'application retombe sur les écoutes brutes pour les lectures concernées.
 if [ -n "${DATABASE_URL:-}" ] && command -v psql >/dev/null 2>&1; then
-  if ! daily_rows=$(psql "$DATABASE_URL" -tAc 'select (select count(*) from "UserDailyStat") = 0 or (select count(*) from "UserArtistDailyStat") = 0 or (select count(*) from "UserTrackDailyStat") = 0' 2>/dev/null); then
+  # Vérifie la cohérence globale des trois tables avec les écoutes brutes.
+  # Un écart (table partielle, jour manquant, doublon) déclenche le backfill.
+  if ! daily_rows=$(psql "$DATABASE_URL" -tAc 'select
+    (select count(*) from "Play" where "counted") <> (select coalesce(sum("plays"), 0) from "UserDailyStat")
+    or (select coalesce(sum("msPlayed"), 0) from "Play" where "counted") <> (select coalesce(sum("msPlayed"), 0) from "UserDailyStat")
+    or (select count(*) from "Play" where "counted") <> (select coalesce(sum("plays"), 0) from "UserArtistDailyStat")
+    or (select coalesce(sum("msPlayed"), 0) from "Play" where "counted") <> (select coalesce(sum("msPlayed"), 0) from "UserArtistDailyStat")
+    or (select count(*) from "Play" where "counted") <> (select coalesce(sum("plays"), 0) from "UserTrackDailyStat")
+    or (select coalesce(sum("msPlayed"), 0) from "Play" where "counted") <> (select coalesce(sum("msPlayed"), 0) from "UserTrackDailyStat")' 2>/dev/null); then
     daily_rows="skip"
   else
     daily_rows=$(printf '%s' "$daily_rows" | tr -d '[:space:]')
