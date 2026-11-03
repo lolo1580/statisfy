@@ -7,6 +7,23 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-10-31
+
+### Ajouté
+
+- **Tableau de bord et historique personnalisables par compte** : mode
+  « Personnaliser » permettant de masquer/afficher les panneaux, de les
+  réordonner par glisser-déposer ou avec des flèches, et de choisir le type du
+  graphique temporel (aire, barres, ligne). Les dispositions sont enregistrées
+  dans `User.dashboardConfig` et `User.historyConfig`, et peuvent être
+  réinitialisées.
+- **E-mails transactionnels (SMTP)** : configuration dans Administration →
+  Instance (hôte, TLS, identifiants chiffrés, expéditeur), e-mail de test,
+  vérification d'adresse à l'inscription, invitations envoyées directement aux
+  invités, réinitialisation de mot de passe en autonomie avec jetons à usage
+  unique, et notifications d'échec de sync/import/sauvegarde avec préférence
+  par compte. Les liens utilisent `APP_URL`.
+
 ### Modifié
 
 - **Performance** : cache mémoire TTL (60 s par défaut, réglable avec
@@ -40,12 +57,21 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   répliques (valeurs sérialisées avec `v8`, Dates et BigInt conservés). En cas
   d'indisponibilité, repli silencieux sur le cache mémoire.
 
+## [1.2.1] — 2026-10-29
+
 ### Corrigé
 
+- **Mise à niveau depuis une base `db push`** : la migration
+  `20261028000000_play_counted_index` est désormais idempotente
+  (`CREATE INDEX IF NOT EXISTS`). Une base créée sans historique Prisma, dont
+  le schéma contient déjà l'index, ne bloque plus `migrate deploy` avec
+  l'erreur `42P07` / `P3018`.
 - **Migrations au démarrage** : quand `prisma migrate deploy` échoue et que le
-  `db push` de réconciliation a déjà créé les objets d'une migration en échec,
+  `db push` de réconciliation a créé les objets d'une migration en échec,
   l'entrypoint marque désormais cette migration comme appliquée au lieu de la
-  rejouer en boucle (erreurs P3018/P3009 et redémarrages incessants).
+  rejouer en boucle (erreurs P3009/P3018 et redémarrages incessants).
+- **Test e2e CSP** : l'assertion « pas de joker HTTPS » ne confond plus
+  `https:` seul avec les domaines `https://*.scdn.co`.
 
 ## [1.2.0] — 2026-10-28
 
@@ -216,8 +242,9 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ### Corrigé
 
-- **Upgrade 1.2.0 → 1.5** : les migrations d'index et de tables d'agrégats sont
-  désormais idempotentes (`IF NOT EXISTS`, contraintes gardées), pour les bases
+- **Upgrade des bases existantes** : les migrations d'index et de tables
+  d'agrégats sont désormais idempotentes (`IF NOT EXISTS`, contraintes
+  gardées), pour les bases
   créées par `db push`/`migrate diff` sans historique Prisma.
 
 - **Limitation de débit** : l'API publique de statistiques et le relais RUM ne

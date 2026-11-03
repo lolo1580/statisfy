@@ -38,4 +38,22 @@ describe("dictionnaires i18n", () => {
     );
     expect(translate(dictionary, "missing.key")).toBe("missing.key");
   });
+
+  it("gère les pluriels simples (s) et (ies)", () => {
+    const dictionary = {
+      plays: "{count} play(s)",
+      entry: "{count} entry(ies)",
+      listens: "{count} nouvelle(s) écoute(s)",
+    };
+    expect(translate(dictionary, "plays", { count: 1 })).toBe("1 play");
+    expect(translate(dictionary, "plays", { count: 2 })).toBe("2 plays");
+    expect(translate(dictionary, "entry", { count: 1 })).toBe("1 entry");
+    expect(translate(dictionary, "entry", { count: 2 })).toBe("2 entries");
+    expect(translate(dictionary, "listens", { count: 1 })).toBe(
+      "1 nouvelle écoute",
+    );
+    expect(translate(dictionary, "listens", { count: 2 })).toBe(
+      "2 nouvelles écoutes",
+    );
+  });
 });

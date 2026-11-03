@@ -12,8 +12,9 @@ export const en: Dictionary = {
   "nav.history": "History",
   "nav.settings": "Settings",
   "nav.menu": "Menu",
+  "nav.skipToContent": "Skip to content",
   "nav.logout": "Sign out",
-  "nav.pendingRequests": "{count} pending Spotify request(s)",
+  "nav.pendingRequests": "Pending Spotify requests: {count}",
 
   // Command palette
   "palette.placeholder": "Search or jump to…",
@@ -51,9 +52,36 @@ export const en: Dictionary = {
   // Authentication
   "auth.tagline": "Your listening stats, at home.",
   "auth.accountDeleted": "Your account has been permanently deleted.",
+  "auth.inviteExpired":
+    "This invitation link is invalid or has expired. Ask an administrator for a new invitation.",
   "auth.email": "Email address",
   "auth.emailPlaceholder": "you@example.com",
   "auth.password": "Password",
+  "auth.confirmPassword": "Confirm password",
+  "auth.forgotLink": "Forgot your password?",
+  "auth.forgotSubtitle": "We will e-mail you a secure reset link.",
+  "auth.resetSend": "Send the reset link",
+  "auth.resetSending": "Sending…",
+  "auth.resetSent": "If this address exists, a reset link has been sent.",
+  "auth.resetInvalid": "This reset link is invalid or has expired.",
+  "auth.resetSubtitle": "Choose a new password for your account.",
+  "auth.resetCta": "Reset my password",
+  "auth.resetting": "Resetting…",
+  "auth.passwordResetDone": "Password updated. You can now sign in.",
+  "auth.newPassword": "New password",
+  "auth.backToLogin": "Back to sign in",
+  "auth.emailDisabled":
+    "E-mail is not configured on this instance. Contact an administrator.",
+  "auth.emailAlreadyVerified": "Your e-mail address is already verified.",
+  "auth.verificationSent": "Verification e-mail sent.",
+  "auth.verificationFailed": "Could not send the verification e-mail.",
+  "auth.verificationInvalidTitle": "Invalid verification link",
+  "auth.verificationInvalid":
+    "This verification link is invalid or has expired. You can request a new one from your account.",
+  "auth.emailVerified": "Your e-mail address is verified.",
+  "auth.emailUnverified":
+    "Your e-mail address is not verified yet. Check your inbox.",
+  "auth.resendVerification": "Resend the verification e-mail",
   "auth.signIn": "Sign in",
   "auth.signingIn": "Signing in…",
   "auth.noAccount": "No account yet?",
@@ -63,7 +91,7 @@ export const en: Dictionary = {
   "auth.join": "Join your Statisfy instance.",
   "auth.name": "Name",
   "auth.namePlaceholder": "Your name",
-  "auth.passwordHint": "8 characters, 1 number",
+  "auth.passwordHint": "At least 8 characters, 1 letter and 1 number",
   "auth.createAccountCta": "Create account",
   "auth.creating": "Creating…",
   "auth.alreadyAccount": "Already registered?",
@@ -75,6 +103,7 @@ export const en: Dictionary = {
   "validation.passwordMin": "At least 8 characters.",
   "validation.passwordLetter": "Must contain a letter.",
   "validation.passwordDigit": "Must contain a number.",
+  "validation.passwordMatch": "Passwords do not match.",
   "autherr.disabled": "Registrations are disabled.",
   "autherr.taken": "An account already exists with this address.",
   "autherr.credentials": "Invalid credentials.",
@@ -98,10 +127,34 @@ export const en: Dictionary = {
   "dash.lastPlay": "Last play: {date}",
   "dash.noPlays": "No plays recorded",
   "dash.listeningTime": "Listening time",
-  "dash.playsCount": "{count} plays",
+  "dash.playsCount": "Plays: {count}",
+  "dash.viewAll": "View all history",
   "dash.artists": "Artists",
   "dash.tracks": "Tracks",
   "dash.albums": "Albums",
+  "layout.customize": "Customize",
+  "layout.customizeHint":
+    "Drag the panels to reorder them, or use the arrows. Hide the ones you do not need.",
+  "layout.save": "Save",
+  "layout.saved": "Layout saved.",
+  "layout.reset": "Reset",
+  "layout.cancel": "Cancel",
+  "layout.visible": "Visible",
+  "layout.hiddenPanel": "This panel is hidden.",
+  "layout.drag": "Drag to reorder",
+  "layout.moveUp": "Move up",
+  "layout.moveDown": "Move down",
+  "layout.chartType": "Chart type",
+  "layout.variant.area": "Area",
+  "layout.variant.bars": "Bars",
+  "layout.variant.line": "Line",
+  "dashboard.panel.stats": "Overview",
+  "dashboard.panel.records": "Records",
+  "dashboard.panel.timeline": "Listening over time",
+  "dashboard.panel.topTracks": "Top tracks",
+  "dashboard.panel.topArtists": "Top artists",
+  "dashboard.panel.topGenres": "Top genres",
+  "dashboard.panel.rediscoveries": "Rediscoveries",
   "dash.overTime": "Listening over time",
   "dash.dailyTime": "Daily listening time",
   "dash.hourlyTime": "Listening time by hour",
@@ -119,7 +172,7 @@ export const en: Dictionary = {
     "No data yet. Head to Settings to connect a source or import your Spotify history.",
   "dash.rediscover": "Rediscoveries",
   "dash.rediscoverSubtitle": "Loved before, worth another listen",
-  "dash.rediscoverPlays": "{count} plays",
+  "dash.rediscoverPlays": "Plays: {count}",
   "dash.rediscoverEmpty": "Nothing to rediscover right now.",
 
   // Rankings
@@ -146,7 +199,7 @@ export const en: Dictionary = {
   "history.daily": "Daily listening",
   "history.hourly": "Hourly breakdown",
   "history.hourlySubtitle": "Average per active day, over the selected period",
-  "history.recent": "Last {count} plays",
+  "history.recent": "Recent plays (max. {count})",
   "history.loadMore": "Show 50 more",
   "history.noPlays": "No plays recorded.",
   "history.weekdayHour": "Day and hour",
@@ -157,7 +210,13 @@ export const en: Dictionary = {
   "history.shuffleRate": "Shuffle",
   "history.offlineRate": "Offline",
   "history.topPlatforms": "Devices",
-  "history.behaviorSample": "{count} plays analysed",
+  "history.behaviorSample": "Plays analysed: {count}",
+  "history.panel.heatmap": "Yearly activity",
+  "history.panel.daily": "Daily listening",
+  "history.panel.hourly": "Hourly breakdown",
+  "history.panel.weekdayHour": "Day and hour",
+  "history.panel.behavior": "Listening habits",
+  "history.panel.recent": "Recent plays",
 
   // Records & streaks
   "records.title": "Records & streaks",
@@ -171,6 +230,7 @@ export const en: Dictionary = {
 
   // Recap (Wrapped)
   "recap.title": "Recap",
+  "recap.shareSettings": "Share link",
   "recap.periodMonth": "month",
   "recap.periodYear": "year",
   "recap.yearLabel": "{year}",
@@ -232,6 +292,10 @@ export const en: Dictionary = {
   "status.import": "Import",
   "status.sync": "Sync",
   "status.importedHistory": "Imported history",
+  "status.jobPending": "Pending / running",
+  "status.jobDone": "Done",
+  "status.jobError": "Error",
+  "status.connectionError": "Error",
 
   // Settings
   "settings.title": "Settings",
@@ -241,11 +305,21 @@ export const en: Dictionary = {
   "settings.nav.activity": "Activity",
   "settings.nav.data": "Data",
   "settings.account": "Account",
+  "settings.emailNotifications": "E-mail notifications",
+  "settings.emailNotificationsHint":
+    "Receive an e-mail when a sync, import or backup fails.",
   "settings.timezone": "Timezone (used for statistics)",
+  "settings.timezonePreview": "Current time: {time}",
   "settings.save": "Save",
+  "settings.saving": "Saving…",
+  "settings.saved": "Saved.",
+  "settings.creating": "Creating…",
   "settings.connectSpotify": "Connect Spotify",
   "settings.connectSpotifySubtitle": "Recent plays, genres and covers",
   "settings.connectSpotifyCta": "Connect my Spotify account",
+  "settings.reconnectSpotifyCta": "Reconnect my Spotify account",
+  "settings.spotifyUnavailable":
+    "Spotify is not configured on this instance. Contact an administrator.",
   "settings.spotifyNotConfigured":
     "Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET (app created on the Spotify dashboard) then restart the server.",
   "settings.redirectUri": "Redirect URI to allow:",
@@ -256,6 +330,7 @@ export const en: Dictionary = {
   "settings.importHint":
     "Spotify data export (.zip) or the Streaming_History_Audio_*.json / StreamingHistory*.json files. Multiple files accepted.",
   "settings.importCta": "Import",
+  "settings.importFiles": "Spotify history files",
   "settings.importing": "Importing…",
   "settings.importAnalyzing": "Analyzing the file…",
   "settings.importProgress": "{done} / {total} plays ({percent}%)",
@@ -303,7 +378,7 @@ export const en: Dictionary = {
   "settings.usersSubtitle": "Accounts on this instance",
   "settings.userAdmin": "Admin",
   "settings.you": "You",
-  "settings.userStats": "{plays} plays · {sources} source(s)",
+  "settings.userStats": "Plays: {plays} · Sources: {sources}",
   "settings.makeAdmin": "Make admin",
   "settings.removeAdmin": "Remove admin",
   "settings.deleteUser": "Delete",
@@ -319,7 +394,7 @@ export const en: Dictionary = {
   "settings.inviteEmail": "Email (optional)",
   "settings.inviteEmailPlaceholder": "Restrict to this address",
   "settings.inviteDays": "Valid for",
-  "settings.inviteDaysValue": "{days} day(s)",
+  "settings.inviteDaysValue": "Duration: {days} d",
   "settings.inviteCreate": "Create invitation",
   "settings.inviteCreating": "Creating…",
   "settings.inviteCreated": "Invitation link:",
@@ -332,6 +407,7 @@ export const en: Dictionary = {
   "settings.inviteExpires": "Expires {date}",
   "settings.revoke": "Revoke",
   "settings.copy": "Copy",
+  "settings.restoreFile": "PostgreSQL dump file",
   "settings.copied": "Copied!",
   "settings.copyFailed": "Could not copy.",
 
@@ -371,7 +447,15 @@ export const en: Dictionary = {
     "Anyone with the link can view your recap. You can disable it at any time.",
   "settings.shareEnable": "Enable sharing",
   "settings.shareDisable": "Disable sharing",
+  "settings.confirmDeleteSource":
+    "Delete “{name}”? Its credentials will be removed.",
+  "settings.confirmRevokeInvitation":
+    "Revoke this invitation? The link will stop working.",
   "settings.shareRegenerate": "Regenerate link",
+  "settings.confirmRegenerate":
+    "Regenerate the link? The old link will stop working.",
+  "settings.confirmRegenerateToken":
+    "Regenerate the API token? The old token will stop working.",
   "settings.shareLink": "Public link:",
   "settings.confirmUnshare":
     "Disable the public link? Existing links will stop working.",
@@ -380,7 +464,7 @@ export const en: Dictionary = {
   "settings.profileShare": "Public profile",
   "settings.profileShareSubtitle": "Public read-only link to your stats",
   "settings.profileShareHint":
-    "Choose which sections are visible. Anyone with the link can view them.",
+    "Choose which sections are visible. Anyone with the link can view them. If you uncheck everything, only the totals remain visible.",
   "settings.profileShareHintOff":
     "Share a public link to your stats (period of your choice). You can disable it or regenerate the token at any time.",
   "settings.profileShareTopArtists": "Top artists",
@@ -429,10 +513,10 @@ export const en: Dictionary = {
   // Settings / connection action messages
   "msg.syncDone": "Sync done: {count} new play(s).",
   "msg.importDone":
-    "Import done: {inserted} play(s) imported out of {total} read ({files} file(s)).",
+    "Import finished — imported: {inserted}, read: {total}, files: {files}.",
   "msg.importDoneVisuals": " {count} artwork added.",
   "msg.enrichDone":
-    "Artwork enriched: {albums}/{albumsChecked} album(s) and {artists}/{artistsChecked} artist(s).",
+    "Artwork: albums {albums}/{albumsChecked}, artists {artists}/{artistsChecked}.",
   "err.selectFile": "Select at least one JSON file.",
   "err.noHistory": "No playable history found in the selected files.",
   "err.importFailed": "Import failed.",
@@ -441,6 +525,10 @@ export const en: Dictionary = {
   "err.invitationNotFound": "Invitation not found.",
   "err.lastAdmin": "At least one administrator must remain.",
   "err.actionFailed": "The action failed. Please try again.",
+  "err.invalidTimezone": "Invalid timezone.",
+  "err.invalidThreshold": "The threshold must be between 0 and 100.",
+  "err.recountFailed":
+    "The recount failed; the threshold was saved but old aggregates may remain until the next recount.",
   "err.forbidden": "Not allowed.",
   "err.userNotFound": "User not found.",
   "err.passwordRequired": "Enter your password.",
@@ -449,15 +537,18 @@ export const en: Dictionary = {
   "err.tooManyAttempts": "Too many attempts. Try again later.",
   "err.spotifyAccountRequired": "Enter your Spotify account.",
   "msg.spotifyRequested": "Request sent. An administrator will validate it.",
+  "msg.inviteSent": "Invitation created and sent by e-mail.",
+  "msg.inviteCreated":
+    "Invitation created. Configure SMTP to send it automatically.",
   "msg.passwordReset":
     "Temporary password: {password} — share it securely, then have the user change it.",
   "err.enrichFailed": "Artwork enrichment failed.",
   "settings.yourspotify": "Import from Your Spotify",
   "settings.yourspotifySubtitle": "MongoDB dump (BSON or JSON)",
+  "settings.yourspotifyFiles": "Your Spotify dump files",
   "settings.yourspotifyHint":
     "Select the dump files (infos, tracks, albums, artists) in .bson or .json — or a .zip of them.",
-  "msg.yourspotifyDone":
-    "Your Spotify import: {inserted} play(s) imported out of {total}.",
+  "msg.yourspotifyDone": "Your Spotify — imported: {inserted}, total: {total}.",
   "ys.err.noInfos":
     "No plays found. Include the infos collection (BSON or JSON).",
 
@@ -479,7 +570,7 @@ export const en: Dictionary = {
   "search.noResults": "No results for “{query}”.",
   "search.artists": "Artists",
   "search.tracks": "Tracks",
-  "search.resultsCount": "{count} result(s)",
+  "search.resultsCount": "Results: {count}",
   "search.noArtist": "No artist.",
   "search.noTrack": "No track.",
 
@@ -503,6 +594,8 @@ export const en: Dictionary = {
   // Charts
   "chart.evolution": "Listening evolution",
   "chart.noData": "No data.",
+  "chart.less": "Less",
+  "chart.more": "More",
 
   // Generic
   "generic.noData": "No data.",
@@ -511,7 +604,7 @@ export const en: Dictionary = {
   "history.heatmap": "Yearly activity",
   "history.heatmapSubtitle": "Daily plays over the last 12 months",
   "status.backups": "Backups",
-  "status.backupsValue": "{count} file(s)",
+  "status.backupsValue": "Backups: {count}",
 
   "bytes.b": "B",
   "bytes.kb": "KB",
@@ -556,7 +649,7 @@ export const en: Dictionary = {
   "admin.overviewTitle": "Overview",
   "admin.overviewSubtitle": "Instance at a glance",
   "admin.statUsers": "Accounts",
-  "admin.statAdminsHint": "{count} admin(s)",
+  "admin.statAdminsHint": "Admins: {count}",
   "admin.statAdmins": "Administrators",
   "admin.statPending": "Pending requests",
   "admin.statInvitations": "Active invitations",
@@ -568,6 +661,8 @@ export const en: Dictionary = {
     "A play counts only if at least this share of the track was listened to. 0% counts everything.",
   "admin.thresholdLabel": "Minimum listened",
   "admin.thresholdSave": "Save and recount",
+  "admin.thresholdSaving": "Saving and recounting…",
+  "admin.thresholdSaved": "Threshold saved and plays recounted.",
 
   // Outgoing webhooks
   "admin.webhookTitle": "Outgoing webhooks",
@@ -595,6 +690,36 @@ export const en: Dictionary = {
 
   // Real User Monitoring
   "admin.rumTitle": "Real User Monitoring",
+  "admin.smtpTitle": "Transactional e-mail (SMTP)",
+  "admin.smtpSubtitle":
+    "Invitations, password resets, verification and failure notifications",
+  "admin.smtpEnable": "Enable e-mail sending",
+  "admin.smtpHost": "SMTP host",
+  "admin.smtpPort": "Port",
+  "admin.smtpSecure": "Implicit TLS (usually port 465)",
+  "admin.smtpRequireTls": "Require STARTTLS",
+  "admin.smtpRejectUnauthorized": "Verify TLS certificate",
+  "admin.smtpUser": "SMTP username",
+  "admin.smtpPassword": "SMTP password",
+  "admin.smtpPasswordHint":
+    "Leave empty to keep the saved password. It is never sent back to the browser.",
+  "admin.smtpFromName": "Sender name",
+  "admin.smtpFromEmail": "Sender address",
+  "admin.smtpReplyTo": "Reply-to (optional)",
+  "admin.smtpSave": "Save SMTP settings",
+  "admin.smtpSaving": "Saving…",
+  "admin.smtpTestTo": "Test recipient",
+  "admin.smtpTest": "Send a test",
+  "admin.smtpTesting": "Sending…",
+  "admin.smtpSaved": "SMTP configuration saved.",
+  "admin.smtpTestSent": "Test e-mail sent to {to}.",
+  "admin.smtpTestFailed": "SMTP test failed: {error}",
+  "admin.smtpTestToInvalid": "Enter a valid test recipient.",
+  "admin.smtpHostRequired": "Enter the SMTP host.",
+  "admin.smtpFromInvalid": "Enter a valid sender address.",
+  "admin.smtpReplyInvalid": "Enter a valid reply-to address.",
+  "admin.smtpPortInvalid": "Enter a valid port.",
+  "admin.smtpForcedOff": "SMTP is disabled by SMTP_ENABLED=false.",
   "admin.rumSubtitle": "OpenObserve browser SDK",
   "admin.rumEnabled": "Enabled → {site} (org “{org}”, sampling {rate}%).",
   "admin.rumDisabled": "Not configured. Fill in the form below to enable RUM.",
@@ -664,6 +789,8 @@ export const en: Dictionary = {
     "{percent}% of plays reached the listening threshold.",
   "admin.backupTitle": "Backup & restore",
   "admin.backupSubtitle": "Export or replace the database",
+  "admin.backupEmpty": "No server backup yet.",
+  "admin.backupDownload": "Download",
   "admin.exportDbHint": "Full PostgreSQL dump of this instance.",
 
   // Admin / event log
@@ -694,7 +821,7 @@ export const en: Dictionary = {
   "admin.logEmpty": "No log entry.",
   "admin.logUser": "Account",
   "admin.logIp": "IP",
-  "admin.logShowing": "{count} entry(ies) · page {page}/{pages}",
+  "admin.logShowing": "Entries: {count} · page {page}/{pages}",
   "admin.logPrev": "Previous",
   "admin.logNext": "Next",
   "admin.logSource.auth": "Authentication",

@@ -15,7 +15,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 services:
   statisfy:
-    image: ${STATISFY_IMAGE:-ghcr.io/lolo1580/statisfy:1.2.0}
+    image: ${STATISFY_IMAGE:-ghcr.io/lolo1580/statisfy:1.3.0}
     container_name: statisfy
     restart: unless-stopped
     init: true
@@ -44,6 +44,17 @@ services:
       STATS_CACHE_TTL_MS: "${STATS_CACHE_TTL_MS:-60000}"
       REDIS_URL: "${REDIS_URL:-}"
       SYNC_LOCK_TTL_MS: "${SYNC_LOCK_TTL_MS:-900000}"
+      SMTP_ENABLED: "${SMTP_ENABLED:-}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_SECURE: "${SMTP_SECURE:-false}"
+      SMTP_REQUIRE_TLS: "${SMTP_REQUIRE_TLS:-true}"
+      SMTP_REJECT_UNAUTHORIZED: "${SMTP_REJECT_UNAUTHORIZED:-true}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      SMTP_FROM: "${SMTP_FROM:-}"
+      SMTP_FROM_NAME: "${SMTP_FROM_NAME:-Statisfy}"
+      SMTP_REPLY_TO: "${SMTP_REPLY_TO:-}"
       BACKUP_DIR: "/backups"
       BACKUP_KEEP: "${BACKUP_KEEP:-7}"
       LOG_RETENTION_DAYS: "${LOG_RETENTION_DAYS:-90}"

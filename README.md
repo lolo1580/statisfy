@@ -33,6 +33,10 @@ to be **easy to deploy**, **fast** and **pleasant to explore**.
   per-panel switch changes the display **and the sorting**, instantly.
 - **Interactive charts**: grid, axes (durations) and hover tooltip (full date +
   listening time).
+- **Customizable dashboard and history**: per-account layouts — show/hide
+  panels, reorder them by drag-and-drop or with arrow buttons, and pick the
+  time-chart style (area, bars or line). Saved on the account and resettable at
+  any time.
 - **Exploration**: **artist** and **track** detail pages, **search** across your
   library.
 - **Recap ("Wrapped")**: yearly or monthly summary with comparison to the
@@ -201,7 +205,7 @@ docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-Pin another version with `STATISFY_IMAGE` (e.g. `ghcr.io/lolo1580/statisfy:1.2.0`)
+Pin another version with `STATISFY_IMAGE` (e.g. `ghcr.io/lolo1580/statisfy:1.3.0`)
 and set `STATISFY_BIND` if your proxy runs on another network.
 
 ## ⚙️ Configuration
@@ -219,6 +223,7 @@ Every variable is documented in [`.env.example`](.env.example).
 | `SPOTIFY_REDIRECT_URI` | Must match a redirect URL allowed in Spotify. |
 | `APP_URL` | Public URL of the UI (redirects behind a proxy). |
 | `COOKIE_DOMAIN` | Shared cookie domain when the UI and the callback live on different subdomains. |
+| `SMTP_*` | Transactional e-mail: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_REQUIRE_TLS`, `SMTP_REJECT_UNAUTHORIZED`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_FROM_NAME`, `SMTP_REPLY_TO`. Also configurable in **Administration → Instance**. |
 | `SYNC_TOKEN` | Token protecting `POST /api/sync` (used by the cron). |
 | `SYNC_MIN_INTERVAL_MS` | Minimum interval between two API-triggered syncs (default `120000`). |
 | `BACKUP_KEEP` | Number of database backups to keep (default `7`). |
@@ -235,6 +240,23 @@ Every variable is documented in [`.env.example`](.env.example).
 | `LOG_SINK_TLS_CA` | Path to a PEM CA bundle (private certificate authority). |
 | `LOG_SINK_MIN_LEVEL` | Minimum level forwarded: `debug` / `info` / `warn` / `error` (default `info`). |
 | `LOG_SINK_HOSTNAME` | Hostname reported to the log server (defaults to the app name). |
+
+### Transactional e-mail (SMTP)
+
+SMTP is configured in **Administration → Instance** (recommended) or through
+the `SMTP_*` variables. The password is encrypted with `CREDENTIALS_KEY` and is
+never sent back to the browser. A test e-mail can be sent from the same form.
+
+Once configured, Statisfy uses it for:
+
+- address verification at registration (a reminder is shown until verified);
+- invitations sent directly to the invited address;
+- self-service password reset with one-time, expiring links;
+- failure notifications for sync, import and backup, with a per-account opt-out
+  in **Settings → Account**.
+
+`APP_URL` must be set to the public URL so the links in these e-mails are
+absolute and usable outside the server.
 
 ### Forwarding logs (Graylog, GELF, syslog)
 

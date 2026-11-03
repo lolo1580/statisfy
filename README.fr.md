@@ -34,6 +34,11 @@ pour être **simple à déployer**, **rapide** et **agréable à explorer**.
   instantanément.
 - **Graphiques interactifs** : grille, axes (durées) et infobulle au survol
   (date complète + temps d'écoute).
+- **Tableau de bord et historique personnalisables** : disposition propre à
+  chaque compte — masquer/afficher les panneaux, les réordonner par
+  glisser-déposer ou avec des flèches, et choisir le style du graphique temporel
+  (aire, barres ou ligne). Enregistrée sur le compte et réinitialisable à tout
+  moment.
 - **Exploration** : pages détail **artiste** et **titre**, **recherche** dans la
   bibliothèque.
 - **Récapitulatif (« Wrapped »)** : synthèse par année ou par mois avec
@@ -215,7 +220,7 @@ docker compose -f docker-compose.prod.yml up -d
 ```
 
 Épinglez une autre version avec `STATISFY_IMAGE` (ex.
-`ghcr.io/lolo1580/statisfy:1.2.0`) et réglez `STATISFY_BIND` si votre proxy est
+`ghcr.io/lolo1580/statisfy:1.3.0`) et réglez `STATISFY_BIND` si votre proxy est
 sur un autre réseau.
 
 ## ⚙️ Configuration
@@ -233,6 +238,7 @@ Toutes les variables sont documentées dans [`.env.example`](.env.example).
 | `SPOTIFY_REDIRECT_URI` | Doit correspondre à une URL autorisée dans Spotify. |
 | `APP_URL` | URL publique de l'interface (redirections derrière un proxy). |
 | `COOKIE_DOMAIN` | Domaine partagé des cookies si UI et callback sont sur des sous-domaines distincts. |
+| `SMTP_*` | E-mails transactionnels : `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_REQUIRE_TLS`, `SMTP_REJECT_UNAUTHORIZED`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_FROM_NAME`, `SMTP_REPLY_TO`. Configurable aussi dans **Administration → Instance**. |
 | `SYNC_TOKEN` | Jeton protégeant `POST /api/sync` (utilisé par le cron). |
 | `SYNC_MIN_INTERVAL_MS` | Intervalle minimal entre deux synchros déclenchées par l'API (défaut `120000`). |
 | `BACKUP_KEEP` | Nombre de sauvegardes de la base conservées (défaut `7`). |
@@ -249,6 +255,26 @@ Toutes les variables sont documentées dans [`.env.example`](.env.example).
 | `LOG_SINK_TLS_CA` | Chemin d'un bundle CA PEM (autorité de certification privée). |
 | `LOG_SINK_MIN_LEVEL` | Niveau minimal transmis : `debug` / `info` / `warn` / `error` (défaut `info`). |
 | `LOG_SINK_HOSTNAME` | Nom d'hôte signalé au serveur de logs (défaut : nom de l'application). |
+
+### E-mails transactionnels (SMTP)
+
+SMTP se configure dans **Administration → Instance** (recommandé) ou via les
+variables `SMTP_*`. Le mot de passe est chiffré avec `CREDENTIALS_KEY` et n’est
+jamais renvoyé au navigateur. Un e-mail de test est disponible dans le même
+formulaire.
+
+Une fois configuré, Statisfy l’utilise pour :
+
+- la vérification de l’adresse à l’inscription (un rappel reste affiché tant
+  qu’elle n’est pas vérifiée) ;
+- l’envoi direct des invitations à l’adresse invitée ;
+- la réinitialisation du mot de passe en autonomie, avec des liens à usage
+  unique et expirants ;
+- les notifications d’échec de sync, d’import et de sauvegarde, avec un
+  désabonnement par compte dans **Réglages → Compte**.
+
+`APP_URL` doit contenir l’URL publique pour que les liens des e-mails soient
+absolus et utilisables hors du serveur.
 
 ### Rediriger les logs (Graylog, GELF, syslog)
 
