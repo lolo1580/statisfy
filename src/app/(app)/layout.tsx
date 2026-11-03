@@ -2,7 +2,9 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { logout } from "@/lib/auth/actions";
+import { resendVerificationEmail } from "@/lib/actions/password-reset";
 import { Nav } from "@/components/nav";
+import { ActionForm } from "@/components/action-form";
 import { CommandPalette } from "@/components/command-palette";
 import { OpenObserveRum } from "@/components/openobserve-rum";
 import { LocaleSwitcher } from "@/components/locale-switcher";
@@ -33,6 +35,12 @@ export default async function AppLayout({
 
   return (
     <div className="mx-auto w-full max-w-6xl px-5 py-6 sm:px-8 xl:max-w-7xl 3xl:max-w-[1720px] 4xl:max-w-[2000px]">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:text-accent focus:shadow-lg"
+      >
+        {t("nav.skipToContent")}
+      </a>
       <header className="relative mb-6 flex flex-wrap items-center justify-between gap-3 sm:mb-8 sm:gap-4">
         <Link
           href="/dashboard"
@@ -63,8 +71,19 @@ export default async function AppLayout({
           </form>
         </div>
       </header>
+      {!user.emailVerifiedAt ? (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet/30 bg-violet/10 px-4 py-3 text-sm">
+          <p className="text-muted">{t("auth.emailUnverified")}</p>
+          <ActionForm
+            action={resendVerificationEmail}
+            buttonLabel={t("auth.resendVerification")}
+            pendingLabel={t("auth.resetSending")}
+            buttonClassName="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-50"
+          />
+        </div>
+      ) : null}
       <OpenObserveRum config={rum ? toClientRumConfig(rum) : null} />
-      {children}
+      <main id="main">{children}</main>
       <footer className="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-xs text-muted">
         <a
           href="https://www.spotify.com"

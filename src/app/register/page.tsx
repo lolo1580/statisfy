@@ -31,7 +31,7 @@ export default async function RegisterPage({
   // Le premier compte est toujours autorisé ; sinon il faut une invitation
   // valide pour contourner la fermeture des inscriptions.
   if (!canRegister && !invitation) {
-    redirect("/login");
+    redirect(inviteToken ? "/login?invite=expired" : "/login");
   }
 
   const { locale, t } = await getI18n();

@@ -21,7 +21,7 @@ import {
 } from "../settings";
 import { recountPlays } from "../sync/recount";
 import { invalidateUserStats } from "../stats/cached";
-import { refreshUserStats } from "../stats/daily-store";
+import { dropUserStats, refreshUserStats } from "../stats/daily-store";
 import { logEvent, errorMessage } from "../log";
 import { getI18n } from "@/i18n/server";
 import type { MutationOutcome } from "../optimistic";
@@ -223,26 +223,74 @@ export async function enrichImages(
   }
 }
 
-export async function updateTimezone(formData: FormData): Promise<void> {
+export async function updateEmailNotifications(
+  formData: FormData,
+): Promise<SettingsState> {
+  const { t } = await getI18n();
+  const user = await getCurrentUser();
+  const enabled = formData.get("emailNotifications") === "on";
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { emailNotifications: enabled },
+  });
+  revalidatePath("/settings");
+  return { ok: true, message: t("settings.saved") };
+}
+
+export async function updateName(formData: FormData): Promise<SettingsState> {
+  const { t } = await getI18n();
+  const user = await getCurrentUser();
+  const name = String(formData.get("name") ?? "")
+    .trim()
+    .slice(0, 80);
+  if (name.length < 2) return { error: t("validation.nameMin") };
+  await prisma.user.update({ where: { id: user.id }, data: { name } });
+  revalidatePath("/settings");
+  revalidatePath("/dashboard");
+  return { ok: true, message: t("settings.saved") };
+}
+
+export async function updateTimezone(
+  formData: FormData,
+): Promise<SettingsState> {
+  const { t } = await getI18n();
   const user = await getCurrentUser();
   const timezone = String(formData.get("timezone") ?? "").trim();
-  if (!timezone) return;
+  if (!timezone) return { error: t("err.invalidTimezone") };
   try {
     new Intl.DateTimeFormat("en", { timeZone: timezone });
   } catch {
-    return;
+    return { error: t("err.invalidTimezone") };
   }
   await prisma.user.update({ where: { id: user.id }, data: { timezone } });
-  // Les jours locaux changent : on reconstruit les agrégats quotidiens.
-  await refreshUserStats(user.id);
+  // Les jours locaux changent : on reconstruit les agrégats quotidiens. En cas
+  // d'échec, on les supprime pour que les lectures utilisent les écoutes brutes.
+  try {
+    await refreshUserStats(user.id);
+  } catch (error) {
+    await dropUserStats(user.id).catch(() => undefined);
+    invalidateUserStats(user.id);
+    await logEvent({
+      level: "error",
+      source: "admin",
+      message: "Échec de la reconstruction après changement de fuseau",
+      userId: user.id,
+      meta: { error: errorMessage(error) },
+    });
+    return { error: t("err.actionFailed") };
+  }
   invalidateUserStats(user.id);
   revalidatePath("/settings");
   revalidatePath("/dashboard");
+  return { ok: true, message: t("settings.saved") };
 }
 
-export async function setRegistration(formData: FormData): Promise<void> {
+export async function setRegistration(
+  formData: FormData,
+): Promise<SettingsState> {
+  const { t } = await getI18n();
   const admin = await getAdminUser();
-  if (!admin) return;
+  if (!admin) return { error: t("err.forbidden") };
   const enabled = String(formData.get("enabled") ?? "") === "true";
   await setSetting(SETTING_ALLOW_REGISTRATION, enabled ? "true" : "false");
   await logEvent({
@@ -252,20 +300,37 @@ export async function setRegistration(formData: FormData): Promise<void> {
     userId: admin.id,
   });
   revalidatePath("/admin/instance");
+  return { ok: true, message: t("settings.saved") };
 }
 
 /**
  * Règle le seuil de comptabilisation d'une écoute (en pourcentage) et
  * recalcule l'indicateur `counted` de toutes les écoutes.
  */
-export async function setMinListenRatio(formData: FormData): Promise<void> {
+export async function setMinListenRatio(
+  formData: FormData,
+): Promise<SettingsState> {
+  const { t } = await getI18n();
   const admin = await getAdminUser();
-  if (!admin) return;
+  if (!admin) return { error: t("err.forbidden") };
   const percent = Number(formData.get("percent"));
-  if (!Number.isFinite(percent) || percent < 0 || percent > 100) return;
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+    return { error: t("err.invalidThreshold") };
+  }
   const ratio = percent / 100;
   await setSetting(SETTING_MIN_LISTEN_RATIO, String(ratio));
-  await recountPlays(ratio);
+  try {
+    await recountPlays(ratio);
+  } catch (error) {
+    await logEvent({
+      level: "error",
+      source: "admin",
+      message: "Échec du recalcul après changement de seuil",
+      userId: admin.id,
+      meta: { ratio, error: errorMessage(error) },
+    });
+    return { error: t("err.recountFailed") };
+  }
   await logEvent({
     level: "info",
     source: "admin",
@@ -275,4 +340,5 @@ export async function setMinListenRatio(formData: FormData): Promise<void> {
   });
   revalidatePath("/admin/instance");
   revalidatePath("/dashboard");
+  return { ok: true, message: t("admin.thresholdSaved") };
 }

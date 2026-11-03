@@ -24,6 +24,11 @@ model User {
   name         String
   passwordHash String
   timezone     String   @default("UTC")
+  // Langue préférée pour les e-mails transactionnels.
+  locale       String   @default("en")
+  emailVerifiedAt      DateTime?
+  // Notifications d'échec (sync, import, sauvegarde).
+  emailNotifications   Boolean  @default(true)
   isAdmin      Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -50,6 +55,11 @@ model User {
   profileShareToken  String?
   profileShareConfig String?
 
+  // Configuration JSON du tableau de bord (ordre, visibilité, variantes).
+  dashboardConfig String?
+  // Configuration JSON de l'historique (ordre, visibilité, variantes).
+  historyConfig String?
+
   // Didacticiel : accueil affiché une seule fois, checklist masquée manuellement.
   onboardedAt       DateTime?
   checklistHiddenAt DateTime?
@@ -59,6 +69,7 @@ model User {
   @@index([profileShareToken])
 
   sessions    Session[]
+  authTokens  AuthToken[]
   connections SourceConnection[]
   plays       Play[]
   dailyStats  UserDailyStat[]
@@ -83,6 +94,23 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// Jeton à usage unique pour vérification d'e-mail ou réinitialisation de mot
+/// de passe. Seul le hash SHA-256 est stocké.
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
 }
 
 model SourceConnection {

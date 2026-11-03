@@ -7,6 +7,7 @@ import { parseSpotifyHistoryFiles } from "../sources/importer";
 import type { RawPlay } from "../sources/types";
 import { logEvent } from "../log";
 import { sendWebhook } from "../webhook";
+import { notifyUserFailure } from "../email/service";
 import { LockBusyError, withLock } from "../lock";
 import { recoverStaleJobs } from "../jobs";
 import { ingestPlays, type IngestResult, type IngestProgress } from "./ingest";
@@ -199,6 +200,12 @@ async function runSync(connectionId: string): Promise<IngestResult> {
         error: message,
       },
     });
+    await notifyUserFailure(
+      connection.userId,
+      "sync",
+      message,
+      connection.displayName,
+    ).catch(() => undefined);
     throw error;
   }
 }
@@ -285,6 +292,7 @@ export async function runImport(
       userId,
       data: { error: message },
     });
+    await notifyUserFailure(userId, "import", message).catch(() => undefined);
     throw error;
   }
 }
@@ -391,6 +399,7 @@ export async function runPlaysIngest(
       userId,
       data: { error: message },
     });
+    await notifyUserFailure(userId, "import", message).catch(() => undefined);
     throw error;
   }
 }

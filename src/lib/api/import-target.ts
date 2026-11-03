@@ -50,6 +50,11 @@ async function userFromBasic(
       email: user.email,
       name: user.name,
       timezone: user.timezone,
+      locale: user.locale,
+      emailVerifiedAt: user.emailVerifiedAt,
+      emailNotifications: user.emailNotifications,
+      dashboardConfig: user.dashboardConfig,
+      historyConfig: user.historyConfig,
       isAdmin: user.isAdmin,
     };
   } catch {

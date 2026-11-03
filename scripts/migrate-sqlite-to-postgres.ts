@@ -22,7 +22,15 @@ import { prisma } from "../src/lib/db";
 
 /** Colonnes `DateTime` (stockées en TEXT ISO8601 par l'ancien client SQLite). */
 const DATE_FIELDS: Record<string, string[]> = {
-  User: ["createdAt", "updatedAt", "spotifyRequestedAt", "spotifyDecidedAt"],
+  User: [
+    "createdAt",
+    "updatedAt",
+    "spotifyRequestedAt",
+    "spotifyDecidedAt",
+    "onboardedAt",
+    "checklistHiddenAt",
+    "emailVerifiedAt",
+  ],
   Session: ["expiresAt", "createdAt"],
   SourceConnection: ["lastSyncedAt", "lastPlayAt", "createdAt", "updatedAt"],
   Play: ["playedAt", "createdAt"],
@@ -34,6 +42,7 @@ const DATE_FIELDS: Record<string, string[]> = {
 /** Colonnes `Boolean` (stockées en 0/1 par SQLite). */
 const BOOL_FIELDS: Record<string, string[]> = {
   User: ["isAdmin"],
+  Play: ["counted", "skipped", "shuffle", "offline", "incognito"],
 };
 
 /** Ordre de copie respectant les clés étrangères. */
@@ -58,10 +67,12 @@ type Row = Record<string, unknown>;
 function convert(table: string, row: Row): Row {
   const out: Row = { ...row };
   for (const field of DATE_FIELDS[table] ?? []) {
+    if (!(field in out)) continue; // colonne absente d'une ancienne base
     const value = out[field];
     out[field] = value == null ? null : new Date(value as string);
   }
   for (const field of BOOL_FIELDS[table] ?? []) {
+    if (!(field in out)) continue;
     const value = out[field];
     out[field] = value == null ? null : Boolean(value);
   }
