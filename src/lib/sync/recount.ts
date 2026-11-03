@@ -1,7 +1,7 @@
 import "server-only";
 
 import { clearCache } from "../cache";
-import { refreshAllUserStats } from "../stats/daily-store";
+import { dropAllStats, refreshAllUserStats } from "../stats/daily-store";
 import { prisma } from "../db";
 
 export type RecountResult = { reset: number; evaluated: number };
@@ -16,19 +16,33 @@ export type RecountResult = { reset: number; evaluated: number };
  * (`pnpm db:backfill-counted`).
  */
 export async function recountPlays(ratio: number): Promise<RecountResult> {
-  const reset = await prisma.play.updateMany({ data: { counted: true } });
-  const evaluated = await prisma.$executeRaw`
-    UPDATE "Play"
-    SET "counted" = ("Play"."msPlayed" >= "Track"."durationMs" * ${ratio}::double precision)
-    FROM "Track"
-    WHERE "Play"."trackId" = "Track"."id"
-      AND "Track"."durationMs" IS NOT NULL
-      AND "Track"."durationMs" > 0
-  `;
+  // Les deux mises à jour de `counted` doivent être cohérentes entre elles :
+  // on les exécute dans une même transaction.
+  const [reset, evaluated] = await prisma.$transaction([
+    prisma.play.updateMany({ data: { counted: true } }),
+    prisma.$executeRaw`
+      UPDATE "Play"
+      SET "counted" = ("Play"."msPlayed" >= "Track"."durationMs" * ${ratio}::double precision)
+      FROM "Track"
+      WHERE "Play"."trackId" = "Track"."id"
+        AND "Track"."durationMs" IS NOT NULL
+        AND "Track"."durationMs" > 0
+    `,
+  ]);
+
   // Toutes les écoutes sont concernées : on reconstruit les agrégats
-  // quotidiens puis on vide le cache de stats.
-  await refreshAllUserStats();
-  clearCache();
+  // quotidiens puis on vide le cache de stats, même si la reconstruction
+  // échoue partiellement.
+  try {
+    await refreshAllUserStats();
+  } catch (error) {
+    // `counted` a changé mais les agrégats n'ont pas pu être reconstruits :
+    // on les supprime pour forcer les lectures à repasser par `Play`.
+    await dropAllStats().catch(() => undefined);
+    throw error;
+  } finally {
+    clearCache();
+  }
 
   return { reset: reset.count, evaluated };
 }

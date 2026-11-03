@@ -4,7 +4,12 @@ import { prisma } from "../db";
 import { isPlayCounted } from "../play-counting";
 import { getMinListenRatio } from "../settings";
 import { invalidateUserStats } from "../stats/cached";
-import { refreshUserStatsForRange } from "../stats/daily-store";
+import {
+  dropUserStats,
+  getLastAggregateDay,
+  refreshUserStats,
+  refreshUserStatsForRange,
+} from "../stats/daily-store";
 import type { RawPlay } from "../sources/types";
 import { buildDedupKey } from "./dedup";
 
@@ -512,11 +517,42 @@ export async function ingestPlays(
   // Le cache est invalidé dans tous les cas : les genres d'artistes peuvent
   // avoir été rafraîchis pendant la résolution.
   if (minPlayedAt && maxPlayedAt) {
-    await refreshUserStatsForRange(
-      userId,
-      minPlayedAt,
-      new Date(maxPlayedAt.getTime() + 1),
-    );
+    try {
+      // Si les agrégats ont été supprimés (échec précédent, recalcul, etc.),
+      // on repart d'une reconstruction complète plutôt que de ne remplir que
+      // les nouveaux jours.
+      const [userAgg, artistAgg, trackAgg] = await Promise.all([
+        getLastAggregateDay(userId, "user"),
+        getLastAggregateDay(userId, "artist"),
+        getLastAggregateDay(userId, "track"),
+      ]);
+      if (!userAgg || !artistAgg || !trackAgg) {
+        await refreshUserStats(userId);
+      } else {
+        await refreshUserStatsForRange(
+          userId,
+          minPlayedAt,
+          new Date(maxPlayedAt.getTime() + 1),
+        );
+      }
+    } catch (error) {
+      // Les écoutes sont déjà insérées : un échec du rafraîchissement
+      // incrémental ne doit pas laisser des agrégats partiels. On tente une
+      // reconstruction complète de l'utilisateur avant de propager l'erreur.
+      console.error(
+        "[ingest] rafraîchissement incrémental échoué, reconstruction complète",
+        error,
+      );
+      try {
+        await refreshUserStats(userId);
+      } catch (fullError) {
+        // Dernier recours : on supprime les agrégats de l'utilisateur pour que
+        // les lectures retombent sur les écoutes brutes plutôt que d'afficher
+        // des chiffres périmés.
+        await dropUserStats(userId).catch(() => undefined);
+        throw fullError;
+      }
+    }
   }
   invalidateUserStats(userId);
 
