@@ -2,6 +2,7 @@ import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
+import { getOptionalUser } from "../auth/dal";
 import { prisma } from "../db";
 import { encryptJson } from "../crypto";
 import { appUrl, cookieDomain } from "../env";
@@ -85,6 +86,21 @@ export async function handleSpotifyCallback(request: NextRequest) {
       level: "warn",
       source: "source",
       message: "Retour OAuth Spotify invalide",
+      userId: state.uid,
+    });
+    return back("?error=spotify_state");
+  }
+
+  // Le `state` est signé mais ne doit pas suffire seul : sans cette
+  // vérification, un attaquant pourrait faire lier le Spotify d'une victime à
+  // son propre compte Statisfy (CSRF de liaison de compte). Le cookie de state
+  // peut manquer en cross-host ; la session courante, elle, est obligatoire.
+  const sessionUser = await getOptionalUser();
+  if (!sessionUser || sessionUser.id !== state.uid) {
+    await logEvent({
+      level: "warn",
+      source: "source",
+      message: "Retour OAuth Spotify invalide (session)",
       userId: state.uid,
     });
     return back("?error=spotify_state");

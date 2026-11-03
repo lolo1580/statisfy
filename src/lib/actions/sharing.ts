@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "../db";
 import { getCurrentUser } from "../auth/dal";
 import { randomToken } from "../crypto";
+import { getI18n } from "@/i18n/server";
 import {
   DEFAULT_PROFILE_SHARE_CONFIG,
-  parseProfileShareConfig,
   serializeProfileShareConfig,
 } from "../profile-share";
 
@@ -86,31 +86,31 @@ export async function disableProfileShare(): Promise<void> {
 /** Met à jour les sections exposées publiquement (cases à cocher). */
 export async function updateProfileShareConfig(
   formData: FormData,
-): Promise<void> {
+): Promise<{ ok?: boolean; error?: string; message?: string } | undefined> {
+  const { t } = await getI18n();
   const user = await getCurrentUser();
   const current = await prisma.user.findUnique({
     where: { id: user.id },
     select: { profileShareToken: true, profileShareConfig: true },
   });
-  if (!current?.profileShareToken) return;
+  if (!current?.profileShareToken) {
+    return { error: t("err.actionFailed") };
+  }
 
-  const previous = parseProfileShareConfig(current.profileShareConfig);
   const config = {
     topArtists: formData.get("topArtists") === "on",
     topTracks: formData.get("topTracks") === "on",
     recentPlays: formData.get("recentPlays") === "on",
     heatmap: formData.get("heatmap") === "on",
   };
-  // Aucune section : on garde la configuration précédente plutôt que d'exposer
-  // une page vide par erreur de manipulation.
-  const hasAny = Object.values(config).some(Boolean);
+  // Toutes les sections peuvent être masquées : c'est un choix explicite de
+  // l'utilisateur, pas une erreur de manipulation. Les totaux restent visibles
+  // et l'utilisateur peut désactiver complètement le partage depuis la même
+  // page s'il le souhaite.
   await prisma.user.update({
     where: { id: user.id },
-    data: {
-      profileShareConfig: serializeProfileShareConfig(
-        hasAny ? config : previous,
-      ),
-    },
+    data: { profileShareConfig: serializeProfileShareConfig(config) },
   });
   revalidatePath("/settings/data");
+  return { ok: true, message: t("settings.saved") };
 }

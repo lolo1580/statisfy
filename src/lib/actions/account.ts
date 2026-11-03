@@ -48,30 +48,48 @@ export async function deleteOwnAccount(
     return { error: t("err.wrongPassword") };
   }
 
-  if (row.isAdmin) {
-    const admins = await prisma.user.count({ where: { isAdmin: true } });
-    if (admins <= 1) return { error: t("err.lastAdmin") };
+  let outcome: "deleted" | "lastAdmin" | "missing";
+  try {
+    // Isolation SERIALIZABLE : deux derniers administrateurs ne peuvent pas
+    // supprimer leur compte en même temps et laisser l'instance sans admin.
+    outcome = await prisma.$transaction(
+      async (tx) => {
+        const current = await tx.user.findUnique({
+          where: { id: user.id },
+          select: { isAdmin: true },
+        });
+        if (!current) return "missing";
+        if (current.isAdmin) {
+          const admins = await tx.user.count({ where: { isAdmin: true } });
+          if (admins <= 1) return "lastAdmin";
+        }
+
+        // Les invitations encore rattachées à cette adresse ne doivent pas
+        // survivre au compte (l'invitation consommée garde `usedById`, mis à
+        // NULL en cascade).
+        await tx.invitation.deleteMany({ where: { email: user.email } });
+        await tx.user.delete({ where: { id: user.id } });
+        return "deleted";
+      },
+      { isolationLevel: "Serializable" },
+    );
+  } catch {
+    return { error: t("err.actionFailed") };
   }
 
-  // Journalisé avant la suppression : la clé étrangère passe ensuite à NULL
-  // (`onDelete: SetNull`), l'événement reste consultable par les admins.
+  if (outcome === "lastAdmin") return { error: t("err.lastAdmin") };
+  if (outcome === "missing") return { error: t("err.forbidden") };
+
+  // Journalisé après la suppression : le compte n'existe plus, donc pas de
+  // userId (la trace ne doit pas conserver de donnée personnelle).
   await logEvent({
     level: "warn",
     source: "admin",
     message: "Compte supprimé par son propriétaire",
-    userId: user.id,
-    // Pas d'adresse e-mail dans `meta` : elle ne doit pas survivre à la
-    // suppression du compte (droit à l'effacement).
+    userId: null,
     meta: { selfService: true },
   });
 
-  // Les invitations encore rattachées à cette adresse ne doivent pas survivre
-  // au compte (l'invitation consommée garde `usedById`, mis à NULL en cascade).
-  await prisma.invitation
-    .deleteMany({ where: { email: user.email } })
-    .catch(() => undefined);
-
-  await prisma.user.deleteMany({ where: { id: user.id } });
   await deleteSession();
   redirect("/login?deleted=1");
 }

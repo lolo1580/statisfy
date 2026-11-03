@@ -43,4 +43,8 @@ describe("pickClientIp", () => {
     expect(pickClientIp(null, null)).toBe("local");
     expect(pickClientIp("nope", "nope")).toBe("local");
   });
+
+  it("ignore les en-têtes de proxy quand la confiance est désactivée", () => {
+    expect(pickClientIp("1.2.3.4", "5.6.7.8", false)).toBe("local");
+  });
 });

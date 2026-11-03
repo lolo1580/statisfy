@@ -15,6 +15,11 @@ export function normalizeIp(value: string | null | undefined): string | null {
   return null;
 }
 
+/** Indique si les en-têtes de proxy peuvent être considérés comme fiables. */
+export function trustProxyHeaders(): boolean {
+  return process.env.TRUST_PROXY_HEADERS !== "false";
+}
+
 /**
  * Détermine l'IP du client à partir des en-têtes de proxy.
  *
@@ -22,11 +27,16 @@ export function normalizeIp(value: string | null | undefined): string | null {
  * le plus proche), **uniquement s'il s'agit d'une IP valide** : on ne retombe
  * jamais sur un saut antérieur, potentiellement forgé par le client. À défaut,
  * on essaie `X-Real-IP`, puis « local ».
+ *
+ * Quand `TRUST_PROXY_HEADERS=false`, les en-têtes sont totalement ignorés :
+ * l'application est supposée joignable directement par les clients.
  */
 export function pickClientIp(
   forwardedFor: string | null | undefined,
   realIp: string | null | undefined,
+  trustProxy: boolean = trustProxyHeaders(),
 ): string {
+  if (!trustProxy) return "local";
   if (forwardedFor) {
     const parts = forwardedFor
       .split(",")

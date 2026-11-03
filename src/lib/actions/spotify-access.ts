@@ -111,6 +111,12 @@ export async function rejectSpotifyAccess(
       spotifyDecidedAt: new Date(),
     },
   });
+  // Un refus doit aussi couper une éventuelle connexion créée avant la mise
+  // en place de la validation : sinon `isSpotifyAccessGranted` continuerait
+  // d'autoriser le compte via `hasConnection`.
+  await prisma.sourceConnection.deleteMany({
+    where: { userId, type: "spotify" },
+  });
   await logEvent({
     level: "info",
     source: "admin",
