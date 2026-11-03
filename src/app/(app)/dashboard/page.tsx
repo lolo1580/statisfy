@@ -10,10 +10,11 @@ import {
   getTopGenresBoth,
   getTopTracksBoth,
 } from "@/lib/stats/cached";
+import { DashboardLayout } from "@/components/dashboard-layout";
 import { RangeTabs } from "@/components/range-tabs";
+import { parseDashboardConfig } from "@/lib/dashboard";
 import { parseRange } from "@/lib/range";
 import { resolveRangeParam } from "@/lib/range-preference";
-import { AreaChart } from "@/components/charts";
 import {
   Card,
   Cover,
@@ -173,10 +174,165 @@ export default async function DashboardPage({
         title: `${String(h.hour).padStart(2, "0")}:00`,
       }))
     : timeline.daily.map((d) => ({
-        label: formatDayShort(d.day),
+        label: formatDayShort(d.day, locale),
         value: d.msPlayed,
         title: dayTitle(d.day),
       }));
+
+  const dashboardConfig = parseDashboardConfig(user.dashboardConfig);
+  const statsVisible =
+    dashboardConfig.panels.find((panel) => panel.id === "stats")?.visible ??
+    true;
+
+  const statsPanel = (
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <StatCard
+        label={t("dash.listeningTime")}
+        value={formatDuration(overview.totalMs, locale)}
+        hint={t("dash.playsCount", {
+          count: formatNumber(overview.totalPlays, locale),
+        })}
+      />
+      <StatCard
+        label={t("dash.artists")}
+        value={formatNumber(overview.distinctArtists, locale)}
+      />
+      <StatCard
+        label={t("dash.tracks")}
+        value={formatNumber(overview.distinctTracks, locale)}
+      />
+      <StatCard
+        label={t("dash.albums")}
+        value={formatNumber(overview.distinctAlbums, locale)}
+      />
+    </div>
+  );
+
+  const recordsPanel = (
+    <Card>
+      <SectionTitle
+        title={t("records.title")}
+        subtitle={t("records.subtitle")}
+      />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <RecordStat
+          label={t("records.currentStreak")}
+          value={formatNumber(records.currentStreak, locale)}
+          hint={t("records.days")}
+        />
+        <RecordStat
+          label={t("records.longestStreak")}
+          value={formatNumber(records.longestStreak, locale)}
+          hint={t("records.days")}
+        />
+        <RecordStat
+          label={t("records.activeDays")}
+          value={formatNumber(records.activeDays, locale)}
+          hint={t("records.allTime")}
+        />
+        <RecordStat
+          label={t("records.busiestDay")}
+          value={
+            records.busiestDay
+              ? formatDuration(records.busiestDay.msPlayed, locale)
+              : "—"
+          }
+          hint={
+            records.busiestDay
+              ? formatDate(
+                  new Date(`${records.busiestDay.day}T00:00:00Z`),
+                  "UTC",
+                  locale,
+                )
+              : undefined
+          }
+        />
+      </div>
+    </Card>
+  );
+
+  const topTracksPanel = (
+    <Card>
+      <TopTracksPanel
+        title={t("dash.topTracks")}
+        itemsByPlays={topTracks.plays}
+        itemsByTime={topTracks.time}
+        query={query}
+        empty={t("dash.noTracks")}
+      />
+    </Card>
+  );
+
+  const topArtistsPanel = (
+    <Card>
+      <TopArtistsPanel
+        title={t("dash.topArtists")}
+        itemsByPlays={topArtists.plays}
+        itemsByTime={topArtists.time}
+        query={query}
+        empty={t("dash.noArtists")}
+      />
+    </Card>
+  );
+
+  const topGenresPanel = (
+    <Card>
+      <TopGenresPanel
+        title={t("dash.genres")}
+        subtitle={t("dash.genresWeighted")}
+        itemsByPlays={topGenres.plays}
+        itemsByTime={topGenres.time}
+        empty={t("dash.genresUnavailable")}
+      />
+    </Card>
+  );
+
+  const rediscoveriesPanel = (
+    <Card>
+      <SectionTitle
+        title={t("dash.rediscover")}
+        subtitle={t("dash.rediscoverSubtitle")}
+      />
+      {rediscoveries.length === 0 ? (
+        <EmptyState>{t("dash.rediscoverEmpty")}</EmptyState>
+      ) : (
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 3xl:grid-cols-5">
+          {rediscoveries.map((artist) => (
+            <li key={artist.id}>
+              <Link
+                href={`/artist/${artist.id}`}
+                className="flex items-center gap-3 rounded-xl border border-border p-2 transition-colors hover:border-accent/40"
+              >
+                <Cover
+                  src={artist.imageUrl}
+                  alt={artist.name}
+                  size={40}
+                  rounded="rounded-full"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{artist.name}</p>
+                  <p
+                    className="truncate text-xs text-muted"
+                    title={formatDate(
+                      artist.lastPlayedAt,
+                      user.timezone,
+                      locale,
+                    )}
+                  >
+                    {t("dash.rediscoverPlays", {
+                      count: formatNumber(artist.plays, locale),
+                    })}
+                    {" · "}
+                    {formatRelative(artist.lastPlayedAt, locale)}
+                  </p>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
 
   return (
     <div className="space-y-6">
@@ -235,174 +391,44 @@ export default async function DashboardPage({
         </Card>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard
-          label={t("dash.listeningTime")}
-          value={formatDuration(overview.totalMs, locale)}
-          hint={t("dash.playsCount", {
-            count: formatNumber(overview.totalPlays, locale),
-          })}
-        />
-        <StatCard
-          label={t("dash.artists")}
-          value={formatNumber(overview.distinctArtists, locale)}
-        />
-        <StatCard
-          label={t("dash.tracks")}
-          value={formatNumber(overview.distinctTracks, locale)}
-        />
-        <StatCard
-          label={t("dash.albums")}
-          value={formatNumber(overview.distinctAlbums, locale)}
-        />
-      </div>
-
       {isEmpty ? (
-        anyPlays ? (
-          <EmptyState>{t("generic.noData")}</EmptyState>
-        ) : (
-          <EmptyState>
-            {t("dash.empty")}{" "}
-            <Link
-              href="/settings/sources"
-              className="text-accent hover:underline"
-            >
-              {t("nav.settings")}
-            </Link>
-          </EmptyState>
-        )
-      ) : (
         <>
-          <Card>
-            <SectionTitle
-              title={t("records.title")}
-              subtitle={t("records.subtitle")}
-            />
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <RecordStat
-                label={t("records.currentStreak")}
-                value={formatNumber(records.currentStreak, locale)}
-                hint={t("records.days")}
-              />
-              <RecordStat
-                label={t("records.longestStreak")}
-                value={formatNumber(records.longestStreak, locale)}
-                hint={t("records.days")}
-              />
-              <RecordStat
-                label={t("records.activeDays")}
-                value={formatNumber(records.activeDays, locale)}
-                hint={t("records.allTime")}
-              />
-              <RecordStat
-                label={t("records.busiestDay")}
-                value={
-                  records.busiestDay
-                    ? formatDuration(records.busiestDay.msPlayed, locale)
-                    : "—"
-                }
-                hint={
-                  records.busiestDay
-                    ? formatDate(
-                        new Date(`${records.busiestDay.day}T00:00:00Z`),
-                        "UTC",
-                        locale,
-                      )
-                    : undefined
-                }
-              />
-            </div>
-          </Card>
-
-          <Card>
-            <SectionTitle
-              title={t("dash.overTime")}
-              subtitle={
-                isSingleDay ? t("dash.hourlyTime") : t("dash.dailyTime")
-              }
-            />
-            <AreaChart points={overTimePoints} />
-          </Card>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <Card>
-              <TopTracksPanel
-                title={t("dash.topTracks")}
-                itemsByPlays={topTracks.plays}
-                itemsByTime={topTracks.time}
-                query={query}
-                empty={t("dash.noTracks")}
-              />
-            </Card>
-
-            <Card>
-              <TopArtistsPanel
-                title={t("dash.topArtists")}
-                itemsByPlays={topArtists.plays}
-                itemsByTime={topArtists.time}
-                query={query}
-                empty={t("dash.noArtists")}
-              />
-            </Card>
-
-            <Card>
-              <TopGenresPanel
-                title={t("dash.genres")}
-                subtitle={t("dash.genresWeighted")}
-                itemsByPlays={topGenres.plays}
-                itemsByTime={topGenres.time}
-                empty={t("dash.genresUnavailable")}
-              />
-            </Card>
-          </div>
-
-          <Card>
-            <SectionTitle
-              title={t("dash.rediscover")}
-              subtitle={t("dash.rediscoverSubtitle")}
-            />
-            {rediscoveries.length === 0 ? (
-              <EmptyState>{t("dash.rediscoverEmpty")}</EmptyState>
-            ) : (
-              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 3xl:grid-cols-5">
-                {rediscoveries.map((artist) => (
-                  <li key={artist.id}>
-                    <Link
-                      href={`/artist/${artist.id}`}
-                      className="flex items-center gap-3 rounded-xl border border-border p-2 transition-colors hover:border-accent/40"
-                    >
-                      <Cover
-                        src={artist.imageUrl}
-                        alt={artist.name}
-                        size={40}
-                        rounded="rounded-full"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">
-                          {artist.name}
-                        </p>
-                        <p
-                          className="truncate text-xs text-muted"
-                          title={formatDate(
-                            artist.lastPlayedAt,
-                            user.timezone,
-                            locale,
-                          )}
-                        >
-                          {t("dash.rediscoverPlays", {
-                            count: formatNumber(artist.plays, locale),
-                          })}
-                          {" · "}
-                          {formatRelative(artist.lastPlayedAt, locale)}
-                        </p>
-                      </div>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+          {statsVisible ? statsPanel : null}
+          {anyPlays ? (
+            <EmptyState>
+              {t("generic.noData")}{" "}
+              <Link
+                href="/dashboard?range=all"
+                className="text-accent hover:underline"
+              >
+                {t("dash.viewAll")}
+              </Link>
+            </EmptyState>
+          ) : (
+            <EmptyState>
+              {t("dash.empty")}{" "}
+              <Link
+                href="/settings/sources"
+                className="text-accent hover:underline"
+              >
+                {t("nav.settings")}
+              </Link>
+            </EmptyState>
+          )}
         </>
+      ) : (
+        <DashboardLayout
+          initialConfig={dashboardConfig}
+          panels={{
+            stats: statsPanel,
+            records: recordsPanel,
+            topTracks: topTracksPanel,
+            topArtists: topArtistsPanel,
+            topGenres: topGenresPanel,
+            rediscoveries: rediscoveriesPanel,
+          }}
+          timeline={{ points: overTimePoints, singleDay: isSingleDay }}
+        />
       )}
     </div>
   );
