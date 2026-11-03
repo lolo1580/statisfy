@@ -124,7 +124,7 @@ export default async function TrackPage({
             <SectionTitle title={t("dash.overTime")} />
             <AreaChart
               points={detail.daily.map((d) => ({
-                label: formatDayShort(d.day),
+                label: formatDayShort(d.day, locale),
                 value: d.msPlayed,
                 title: dayTitle(d.day),
               }))}

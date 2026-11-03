@@ -17,6 +17,7 @@ setup("create the administrator account", async ({ page }) => {
   await page.getByLabel("Name", { exact: true }).fill("E2E Admin");
   await page.getByLabel("Email address", { exact: true }).fill(EMAIL);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
 
   // Attend le résultat de l'action : redirection (succès) ou message d'erreur.

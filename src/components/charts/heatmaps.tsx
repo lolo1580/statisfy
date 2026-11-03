@@ -36,7 +36,11 @@ export function Heatmap({ days }: { days: { day: string; plays: number }[] }) {
   };
 
   return (
-    <div className="overflow-x-auto pb-1">
+    <div
+      className="overflow-x-auto pb-1"
+      role="group"
+      aria-label={t("history.heatmap")}
+    >
       <div className="flex w-max gap-[3px] sm:mx-auto">
         {weeks.map((column, columnIndex) => (
           <div key={columnIndex} className="flex flex-col gap-[3px]">
@@ -44,6 +48,8 @@ export function Heatmap({ days }: { days: { day: string; plays: number }[] }) {
               cell ? (
                 <div
                   key={cellIndex}
+                  role="img"
+                  aria-label={`${cell.day} — ${t("dash.playsCount", { count: cell.plays })}`}
                   title={`${cell.day} — ${t("dash.playsCount", { count: cell.plays })}`}
                   className="h-3 w-3 rounded-sm sm:h-3.5 sm:w-3.5"
                   style={{ background: color(cell.plays) }}
@@ -54,6 +60,18 @@ export function Heatmap({ days }: { days: { day: string; plays: number }[] }) {
             )}
           </div>
         ))}
+      </div>
+      <div className="mt-2 flex items-center justify-end gap-1 text-[10px] text-muted">
+        <span>{t("chart.less")}</span>
+        {[0.25, 0.45, 0.7, 1].map((alpha) => (
+          <span
+            key={alpha}
+            className="h-2.5 w-2.5 rounded-sm"
+            style={{ background: `rgba(25, 209, 138, ${alpha})` }}
+            aria-hidden
+          />
+        ))}
+        <span>{t("chart.more")}</span>
       </div>
     </div>
   );
@@ -90,7 +108,11 @@ export function WeekdayHourHeatmap({
   };
 
   return (
-    <div className="overflow-x-auto pb-1">
+    <div
+      className="overflow-x-auto pb-1"
+      role="group"
+      aria-label={t("history.weekdayHour")}
+    >
       <div className="w-max sm:mx-auto">
         <div className="mb-1 flex items-center gap-[3px]">
           <span className="w-8 shrink-0" />
@@ -112,6 +134,8 @@ export function WeekdayHourHeatmap({
               {row.map((value, hour) => (
                 <div
                   key={hour}
+                  role="img"
+                  aria-label={`${weekday(dow)} ${hour}h — ${t("dash.playsCount", { count: value })}`}
                   title={`${weekday(dow)} ${hour}h — ${t("dash.playsCount", { count: value })}`}
                   className="h-4 w-4 shrink-0 rounded-sm sm:h-6 sm:w-6"
                   style={{ background: color(value) }}
@@ -120,6 +144,18 @@ export function WeekdayHourHeatmap({
             </div>
           ))}
         </div>
+      </div>
+      <div className="mt-2 flex items-center justify-end gap-1 text-[10px] text-muted">
+        <span>{t("chart.less")}</span>
+        {[0.25, 0.45, 0.7, 1].map((alpha) => (
+          <span
+            key={alpha}
+            className="h-2.5 w-2.5 rounded-sm"
+            style={{ background: `rgba(25, 209, 138, ${alpha})` }}
+            aria-hidden
+          />
+        ))}
+        <span>{t("chart.more")}</span>
       </div>
     </div>
   );

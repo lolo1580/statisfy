@@ -104,14 +104,20 @@ export async function WrappedContent({
         )
       : null;
 
+  // Les clés de `getWrappedExtras` sont des jours UTC (périodes Wrapped en
+  // UTC) : on les affiche en UTC pour éviter un décalage d'un jour.
   const dateFmt = new Intl.DateTimeFormat(locale, {
     dateStyle: "long",
-    timeZone: timezone,
+    timeZone: "UTC",
   });
 
   const chartPoints = period.isMonth
     ? extras.daily.map((bucket) => ({
-        label: `${bucket.key.slice(8, 10)}/${bucket.key.slice(5, 7)}`,
+        label: new Intl.DateTimeFormat(locale, {
+          day: "2-digit",
+          month: "2-digit",
+          timeZone: "UTC",
+        }).format(new Date(`${bucket.key}T12:00:00Z`)),
         value: bucket.msPlayed,
       }))
     : extras.monthly.map((bucket) => ({

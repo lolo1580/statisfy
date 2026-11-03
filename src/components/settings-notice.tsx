@@ -31,6 +31,7 @@ export function SettingsNotice() {
 
   return (
     <div
+      role={ok ? "status" : "alert"}
       className={`rounded-xl border px-4 py-3 text-sm ${
         ok
           ? "border-accent/30 bg-accent-soft text-accent"

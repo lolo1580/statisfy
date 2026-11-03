@@ -78,7 +78,8 @@ export function ImportForm() {
       <input
         type="file"
         name="files"
-        accept=".json,.zip,application/json,application/zip"
+        aria-label={t("settings.importFiles")}
+        accept=".json,.jsonl,.zip,application/json,application/zip"
         multiple
         className="block w-full cursor-pointer rounded-lg border border-dashed border-border bg-surface-2 px-3 py-6 text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent"
       />
@@ -120,7 +121,8 @@ export function YourSpotifyImportForm() {
       <input
         type="file"
         name="files"
-        accept=".bson,.json,.zip"
+        aria-label={t("settings.yourspotifyFiles")}
+        accept=".bson,.json,.jsonl,.zip"
         multiple
         className="block w-full cursor-pointer rounded-lg border border-dashed border-border bg-surface-2 px-3 py-6 text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent"
       />

@@ -46,6 +46,12 @@ export default async function SettingsActivityPage() {
 
   const jobType = (value: string) =>
     value === "import" ? t("status.import") : t("status.sync");
+  const jobStatus = (value: string) =>
+    value === "done"
+      ? t("status.jobDone")
+      : value === "error"
+        ? t("status.jobError")
+        : t("status.jobPending");
 
   // Part des écoutes comptabilisées (ayant atteint le seuil d'écoute).
   const completionPct =
@@ -137,7 +143,7 @@ export default async function SettingsActivityPage() {
                           : "neutral"
                     }
                   >
-                    {job.status}
+                    {jobStatus(job.status)}
                   </Badge>
                   <span className="hidden w-40 text-right text-xs text-muted md:inline">
                     {formatDateTime(job.createdAt, user.timezone, locale)}

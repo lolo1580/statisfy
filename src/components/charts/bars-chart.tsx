@@ -11,7 +11,14 @@ export function BarsChart({
   height = 160,
   variant = "count",
 }: {
-  bars: { label: string; value: number; title?: string }[];
+  bars: {
+    label: string;
+    value: number;
+    /** Complément affiché à la place de la valeur (ex. moyenne par jour). */
+    title?: string;
+    /** Libellé long pour l'infobulle (ex. date complète), `label` sinon. */
+    fullLabel?: string;
+  }[];
   height?: number;
   /** `count` : valeurs entières ; `duration` : durées (axe en min/h/j). */
   variant?: "count" | "duration";
@@ -33,12 +40,10 @@ export function BarsChart({
   const labels = pickLabels(n);
   const hovered = hover != null ? bars[hover] : null;
   const hoverLeft = hover != null ? ((hover + 0.5) / n) * 100 : 0;
-  const hoverValue = hovered
-    ? (hovered.title ??
-      (duration
-        ? formatDuration(hovered.value, locale)
-        : String(hovered.value)))
-    : "";
+  const valueLabel = (bar: { value: number; title?: string }) =>
+    bar.title ??
+    (duration ? formatDuration(bar.value, locale) : String(bar.value));
+  const hoverValue = hovered ? valueLabel(hovered) : "";
 
   return (
     <div className="select-none">
@@ -72,14 +77,22 @@ export function BarsChart({
             {bars.map((bar, index) => (
               <div
                 key={bar.label}
-                className="flex h-full items-end"
+                className="flex h-full items-end rounded-t outline-none focus-visible:bg-accent-soft/30"
+                tabIndex={0}
+                role="img"
+                aria-label={`${bar.fullLabel ?? bar.label}: ${valueLabel(bar)}`}
+                onFocus={() => setHover(index)}
+                onBlur={() => setHover(null)}
                 onPointerEnter={() => setHover(index)}
                 onPointerLeave={() => setHover(null)}
               >
                 <div
                   className="w-full rounded-t bg-gradient-to-t from-accent/30 to-accent transition-opacity"
                   style={{
-                    height: `${Math.max((bar.value / max) * 100, 1)}%`,
+                    height:
+                      bar.value > 0
+                        ? `${Math.max((bar.value / max) * 100, 1)}%`
+                        : "0%",
                     opacity: hover == null || hover === index ? 1 : 0.4,
                   }}
                 />
@@ -95,7 +108,7 @@ export function BarsChart({
               }}
             >
               <div className="whitespace-nowrap text-[11px] font-medium">
-                {hovered.label}
+                {hovered.fullLabel ?? hovered.label}
               </div>
               <div className="whitespace-nowrap text-[11px] text-accent">
                 {hoverValue}

@@ -66,6 +66,7 @@ export function renderStatsCard(
         };
 
   const name = escapeXml(truncate(payload.user, 24));
+  const hoursLabel = locale === "fr-FR" ? "TEMPS TOTAL" : "ALL TIME";
   const hours = formatNumber(payload.allTimeHours, locale, 1);
   const totalPlays = formatNumber(payload.allTimePlays, locale);
   const weekPlays = formatNumber(payload.weekPlays, locale);
@@ -90,6 +91,7 @@ export function renderStatsCard(
   <path d="M30 29.5v9.5M34 27v14M38 31v6" stroke="${colors.bg}" stroke-width="2" stroke-linecap="round"/>
   <text x="52" y="39" font-family="${font}" font-size="13" font-weight="700" letter-spacing="1.5" fill="${colors.muted}">STATISFY</text>
   <text x="24" y="78" font-family="${font}" font-size="15" font-weight="600" fill="${colors.fg}">${name}</text>
+  <text x="24" y="94" font-family="${font}" font-size="10" font-weight="600" letter-spacing="0.8" fill="${colors.muted}">${hoursLabel}</text>
   <text x="24" y="122" font-family="${font}" font-size="38" font-weight="800" fill="${colors.accent}">${hours}<tspan font-size="18" font-weight="600" fill="${colors.muted}"> h</tspan></text>
   <text x="24" y="148" font-family="${font}" font-size="12" fill="${colors.muted}">${formatNumber(payload.plays, locale)} ${escapeXml(locale === "fr-FR" ? "écoutes sur la période" : "plays in period")}</text>
   <g>

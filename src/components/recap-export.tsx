@@ -57,7 +57,10 @@ export function RecapExportMenu({ query, periodKey, periodLabel }: Props) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const [storyBlob, setStoryBlob] = useState<Blob | null>(null);
+  const [storyCache, setStoryCache] = useState<{
+    url: string;
+    blob: Blob;
+  } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -65,6 +68,9 @@ export function RecapExportMenu({ query, periodKey, periodLabel }: Props) {
   const squareUrl = `/api/wrapped/image?${query}`;
   const storyUrl = `${squareUrl}&format=story`;
   const storyFilename = `statisfy-story-${periodKey}.png`;
+  // Le blob n'est réutilisé que pour l'URL exacte : un changement de période
+  // ne doit pas partager l'image de la période précédente.
+  const storyBlob = storyCache?.url === storyUrl ? storyCache.blob : null;
 
   useEffect(() => {
     if (!open) return;
@@ -87,7 +93,7 @@ export function RecapExportMenu({ query, periodKey, periodLabel }: Props) {
     fetch(storyUrl, { credentials: "same-origin" })
       .then((response) => (response.ok ? response.blob() : null))
       .then((blob) => {
-        if (!cancelled && blob) setStoryBlob(blob);
+        if (!cancelled && blob) setStoryCache({ url: storyUrl, blob });
       })
       .catch(() => undefined);
     return () => {

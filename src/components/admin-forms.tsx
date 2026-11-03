@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import {
   changePassword,
   resetUserPassword,
@@ -17,6 +17,7 @@ export function CopyField({ value, label }: { value: string; label?: string }) {
   const { t } = useI18n();
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
+  const inputId = useId();
 
   const copy = async () => {
     try {
@@ -32,11 +33,18 @@ export function CopyField({ value, label }: { value: string; label?: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {label ? (
-        <span className="w-full text-xs text-muted sm:w-auto">{label}</span>
+        <label
+          htmlFor={inputId}
+          className="w-full text-xs text-muted sm:w-auto"
+        >
+          {label}
+        </label>
       ) : null}
       <input
+        id={inputId}
         readOnly
         value={value}
+        aria-label={label ?? t("settings.copy")}
         onFocus={(event) => event.currentTarget.select()}
         className="min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-2 py-1 text-xs text-muted outline-none focus:border-accent"
       />
@@ -130,6 +138,23 @@ export function ChangePasswordForm() {
             placeholder={t("auth.passwordHint")}
           />
         </div>
+        <div className="min-w-[180px] flex-1">
+          <label
+            htmlFor="confirmPassword"
+            className="mb-1 block text-xs text-muted"
+          >
+            {t("auth.confirmPassword")}
+          </label>
+          <input
+            id="confirmPassword"
+            name="confirmPassword"
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            className={inputClass}
+          />
+        </div>
         <button
           type="submit"
           disabled={pending}
@@ -164,6 +189,7 @@ export function RestoreForm() {
       <input
         type="file"
         name="file"
+        aria-label={t("settings.restoreFile")}
         accept=".dump,application/octet-stream"
         required
         className="block w-full cursor-pointer rounded-lg border border-dashed border-border bg-surface-2 px-3 py-6 text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent"

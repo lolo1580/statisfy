@@ -102,8 +102,13 @@ export default async function ComparePage({
   const user = await getCurrentUser();
   const { locale, t } = await getI18n();
   const sp = await searchParams;
+  const years = await getPlayingYears(user.id);
+  const defaultYear = years[0] ?? new Date().getUTCFullYear();
 
-  const periodA = parseWrappedPeriod(asString(sp.ay), asString(sp.am));
+  const periodA = parseWrappedPeriod(
+    asString(sp.ay) ?? String(defaultYear),
+    asString(sp.am),
+  );
   const periodB = parseWrappedPeriod(
     asString(sp.by) ?? String(periodA.year - 1),
     asString(sp.bm),
@@ -121,7 +126,6 @@ export default async function ComparePage({
   };
 
   const [
-    years,
     overviewA,
     overviewB,
     extrasA,
@@ -139,7 +143,6 @@ export default async function ComparePage({
     genresBByPlays,
     genresBByTime,
   ] = await Promise.all([
-    getPlayingYears(user.id),
     getOverview(user.id, filtersA),
     getOverview(user.id, filtersB),
     getWrappedExtras(user.id, user.timezone, filtersA),

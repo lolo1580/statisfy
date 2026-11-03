@@ -44,8 +44,13 @@ export async function generateMetadata({
   const { userId, name } = shared;
 
   const sp = await searchParams;
+  const years = await getPlayingYears(userId);
   const period = parseWrappedPeriod(
-    typeof sp.year === "string" ? sp.year : undefined,
+    typeof sp.year === "string"
+      ? sp.year
+      : years[0]
+        ? String(years[0])
+        : undefined,
     typeof sp.month === "string" ? sp.month : undefined,
   );
   const { locale, t } = await getI18n();
@@ -115,12 +120,15 @@ export default async function SharedWrappedPage({
 
   const { locale, t } = await getI18n();
   const sp = await searchParams;
+  const years = await getPlayingYears(userId);
   const period = parseWrappedPeriod(
-    typeof sp.year === "string" ? sp.year : undefined,
+    typeof sp.year === "string"
+      ? sp.year
+      : years[0]
+        ? String(years[0])
+        : undefined,
     typeof sp.month === "string" ? sp.month : undefined,
   );
-
-  const years = await getPlayingYears(userId);
   const monthsLong = monthNames(locale);
   const yearOptions = [
     ...new Set([...years, period.year, new Date().getUTCFullYear()]),

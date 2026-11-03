@@ -48,7 +48,9 @@ export async function GET(request: NextRequest) {
     request.headers.get("x-forwarded-for"),
     request.headers.get("x-real-ip"),
   );
-  if (!takeToken(`wrapped-og:${ip}`, 120, 60_000)) {
+  // Sans IP fiable, on ne crée pas de seau commun « local » : cela bloquerait
+  // toutes les images OG de l'instance derrière une limite globale.
+  if (ip !== "local" && !takeToken(`wrapped-og:${ip}`, 120, 60_000)) {
     return new Response("Too many requests", {
       status: 429,
       headers: { "Retry-After": "60" },
