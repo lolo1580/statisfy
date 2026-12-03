@@ -111,11 +111,11 @@ export function CompareChart({
     <div className="select-none">
       <div className="mb-3 flex flex-wrap items-center gap-4 text-xs">
         <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-accent" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[var(--chart-1)]" />
           {labelA}
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-violet" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[var(--chart-2)]" />
           {labelB}
         </span>
       </div>
@@ -217,18 +217,18 @@ export function CompareChart({
           {hover != null && hovered ? (
             <>
               <div
-                className="pointer-events-none absolute top-0 bottom-0 w-px bg-accent/40"
+                className="pointer-events-none absolute top-0 bottom-0 w-px bg-[var(--chart-1)] opacity-40"
                 style={{ left: `${hoverX}%` }}
               />
               <div
-                className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-violet bg-background"
+                className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--chart-2)] bg-background"
                 style={{
                   left: `${hoverX}%`,
                   top: `${(coordsB[hover][1] / H) * 100}%`,
                 }}
               />
               <div
-                className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-background"
+                className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--chart-1)] bg-background"
                 style={{
                   left: `${hoverX}%`,
                   top: `${(coordsA[hover][1] / H) * 100}%`,
@@ -246,16 +246,16 @@ export function CompareChart({
                 </div>
                 <div className="mt-1 space-y-0.5 text-[11px]">
                   <div className="flex items-center justify-center gap-2 whitespace-nowrap">
-                    <span className="h-2 w-2 rounded-full bg-accent" />
+                    <span className="h-2 w-2 rounded-full bg-[var(--chart-1)]" />
                     <span className="text-muted">{labelA}</span>
-                    <span className="text-accent">
+                    <span className="text-[var(--chart-1)]">
                       {formatDuration(hovered.a, locale)}
                     </span>
                   </div>
                   <div className="flex items-center justify-center gap-2 whitespace-nowrap">
-                    <span className="h-2 w-2 rounded-full bg-violet" />
+                    <span className="h-2 w-2 rounded-full bg-[var(--chart-2)]" />
                     <span className="text-muted">{labelB}</span>
-                    <span className="text-violet">
+                    <span className="text-[var(--chart-2)]">
                       {formatDuration(hovered.b, locale)}
                     </span>
                   </div>

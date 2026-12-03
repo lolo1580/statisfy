@@ -15,7 +15,7 @@ export function RankBars({
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-2">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-violet to-accent"
+              className="h-full rounded-full bg-gradient-to-r from-[var(--chart-2)] to-[var(--chart-1)]"
               style={{ width: `${(item.value / max) * 100}%` }}
             />
           </div>

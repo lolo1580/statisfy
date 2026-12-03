@@ -30,8 +30,23 @@ function expectReadable(palette: ThemePalette) {
     contrast(palette.tokens.foreground, palette.tokens.surface),
   ).toBeGreaterThanOrEqual(4.5);
   expect(
+    contrast(palette.tokens.muted, palette.tokens.background),
+  ).toBeGreaterThanOrEqual(4.5);
+  expect(
+    contrast(palette.tokens.muted, palette.tokens.surface),
+  ).toBeGreaterThanOrEqual(4.5);
+  expect(
     contrast(palette.tokens.accent, palette.tokens.background),
-  ).toBeGreaterThanOrEqual(3);
+  ).toBeGreaterThanOrEqual(4.5);
+  expect(
+    contrast(palette.tokens.accent, palette.tokens.surface),
+  ).toBeGreaterThanOrEqual(4.5);
+  expect(
+    contrast(palette.tokens.accent, palette.tokens.accentSoft),
+  ).toBeGreaterThanOrEqual(4.5);
+  expect(
+    contrast(palette.tokens.onAccent, palette.tokens.accent),
+  ).toBeGreaterThanOrEqual(4.5);
 }
 
 describe("thèmes : palettes", () => {
@@ -62,6 +77,11 @@ describe("thèmes : palettes", () => {
     expect(paletteById("genre:metal")?.id).toBe("genre:metal");
     expect(paletteById("mix:spring:pop")?.id).toBe("mix:spring:pop");
     expect(paletteById("mix:spring:nope")).toBeNull();
+    expect(paletteById("season:constructor")).toBeNull();
+    expect(paletteById("genre:toString")).toBeNull();
+    expect(paletteById("season:__proto__")).toBeNull();
+    expect(paletteById("season:autumn:junk")).toBeNull();
+    expect(paletteById("mix:spring:pop:extra")).toBeNull();
   });
 
   it("respecte les contrastes sur toutes les palettes", () => {
@@ -73,6 +93,15 @@ describe("thèmes : palettes", () => {
     }
     for (const { season, genre } of MIX_EXAMPLES) {
       expectReadable(mixPalette(season, genre));
+    }
+    for (const season of Object.keys(SEASON_PALETTES) as Array<
+      keyof typeof SEASON_PALETTES
+    >) {
+      for (const genre of Object.keys(GENRE_PALETTES) as Array<
+        keyof typeof GENRE_PALETTES
+      >) {
+        expectReadable(mixPalette(season, genre));
+      }
     }
   });
 });

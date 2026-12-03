@@ -8,7 +8,7 @@ import type { ThemePalette } from "@/lib/themes/types";
  */
 export function ThemeStyle({ palette }: { palette: ThemePalette }) {
   const { tokens } = palette;
-  const css = `:root, :root[data-theme] {
+  const css = `:root, :root[data-theme], :root:not([data-theme]) {
   color-scheme: ${palette.mode};
   --background: ${tokens.background};
   --surface: ${tokens.surface};
@@ -19,6 +19,8 @@ export function ThemeStyle({ palette }: { palette: ThemePalette }) {
   --accent: ${tokens.accent};
   --accent-soft: ${tokens.accentSoft};
   --on-accent: ${tokens.onAccent};
+  --danger: ${palette.mode === "dark" ? "#f87171" : "#b91c1c"};
+  --violet: ${tokens.chart[1]};
   --chart-1: ${tokens.chart[0]};
   --chart-2: ${tokens.chart[1]};
   --chart-3: ${tokens.chart[2]};

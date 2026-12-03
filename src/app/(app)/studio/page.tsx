@@ -2,7 +2,6 @@ import { getCurrentUser } from "@/lib/auth/dal";
 import { getTopGenres } from "@/lib/stats/cached";
 import { parseThemeConfig } from "@/lib/themes/config";
 import { pickDominantGenre, seasonForDate } from "@/lib/themes/resolve";
-import { getUserTheme } from "@/lib/themes/service";
 import { ThemeStudio } from "@/components/theme-studio";
 import { getI18n } from "@/i18n/server";
 
@@ -15,15 +14,12 @@ export default async function StudioPage() {
   const config = parseThemeConfig(user.themeConfig);
   const season = seasonForDate(now, user.timezone);
 
-  // Déclenche le recalcul hebdomadaire avant de lire les genres pour l'aperçu.
-  await getUserTheme(user, now);
-  const top = await getTopGenres(
-    user.id,
-    { days: 30 },
-    20,
-    "time",
-    user.timezone,
-  );
+  let top: Awaited<ReturnType<typeof getTopGenres>> = [];
+  try {
+    top = await getTopGenres(user.id, { days: 30 }, 20, "time", user.timezone);
+  } catch {
+    // Le thème saison reste utilisable même si les genres sont indisponibles.
+  }
   const genre =
     pickDominantGenre(
       top.map((entry) => ({ genre: entry.genre, msPlayed: entry.msPlayed })),

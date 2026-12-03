@@ -31,11 +31,11 @@ export const SEASON_PALETTES: Record<Season, ThemePalette> = {
     surface2: "#efe7d9",
     border: "#e4dacb",
     foreground: "#26312b",
-    muted: "#728176",
-    accent: "#3d9b67",
-    accentSoft: "#d9f0e2",
+    muted: "#5c6a60",
+    accent: "#2c744b",
+    accentSoft: "#e3f4ea",
     onAccent: "#ffffff",
-    chart: ["#3d9b67", "#b23a5b", "#3e6f9e", "#9a5a24"],
+    chart: ["#2c744b", "#b23a5b", "#3e6f9e", "#9a5a24"],
   }),
   summer: season("summer", "dark", {
     background: "#061b1b",
@@ -86,7 +86,7 @@ export const GENRE_ACCENTS: Record<
       "#8a4f2d",
       "#f3c38b",
     ]),
-    light: accent("#9a5a24", "#f6e3d2", "#ffffff", [
+    light: accent("#9a5a24", "#f9ece2", "#ffffff", [
       "#9a5a24",
       "#b06a34",
       "#7a431c",
@@ -100,8 +100,8 @@ export const GENRE_ACCENTS: Record<
       "#b6ff6b",
       "#7c8cff",
     ]),
-    light: accent("#067a68", "#d9fbf4", "#ffffff", [
-      "#067a68",
+    light: accent("#05705f", "#d9fbf4", "#ffffff", [
+      "#05705f",
       "#0f8f7a",
       "#3d6f5c",
       "#355c9e",
@@ -114,8 +114,8 @@ export const GENRE_ACCENTS: Record<
       "#c9b8ff",
       "#e8f4ff",
     ]),
-    light: accent("#3e6f9e", "#e2eef9", "#ffffff", [
-      "#3e6f9e",
+    light: accent("#3a6a96", "#e2eef9", "#ffffff", [
+      "#3a6a96",
       "#5b86ad",
       "#6d5ce7",
       "#7a8fa6",
@@ -142,7 +142,7 @@ export const GENRE_ACCENTS: Record<
       "#9fb0bd",
       "#f2c14e",
     ]),
-    light: accent("#b5441f", "#f9e3d8", "#ffffff", [
+    light: accent("#b5441f", "#fbece5", "#ffffff", [
       "#b5441f",
       "#9a3a1c",
       "#55656f",
@@ -150,7 +150,7 @@ export const GENRE_ACCENTS: Record<
     ]),
   },
   metal: {
-    dark: accent("#ef4444", "#3a0e12", "#1a0608", [
+    dark: accent("#ff5a5a", "#320b10", "#1a0608", [
       "#ef4444",
       "#b91c1c",
       "#e5e7eb",
@@ -279,18 +279,26 @@ export const GENRE_OPTIONS: ReadonlyArray<{
 ];
 
 export function paletteById(id: string): ThemePalette | null {
-  const [kind, first, second] = id.split(":");
-  if (kind === "season" && first) {
-    return SEASON_PALETTES[first as Season] ?? null;
+  const parts = id.split(":");
+  const [kind, first, second] = parts;
+  if (parts.length === 2 && kind === "season" && first) {
+    return Object.hasOwn(SEASON_PALETTES, first)
+      ? SEASON_PALETTES[first as Season]
+      : null;
   }
-  if (kind === "genre" && first) {
-    return GENRE_PALETTES[first as GenreFamily] ?? null;
+  if (parts.length === 2 && kind === "genre" && first) {
+    return Object.hasOwn(GENRE_PALETTES, first)
+      ? GENRE_PALETTES[first as GenreFamily]
+      : null;
   }
-  if (kind === "mix" && first && second) {
-    const seasonId = first as Season;
-    const genreId = second as GenreFamily;
-    if (!SEASON_PALETTES[seasonId] || !GENRE_PALETTES[genreId]) return null;
-    return mixPalette(seasonId, genreId);
+  if (parts.length === 3 && kind === "mix" && first && second) {
+    if (
+      !Object.hasOwn(SEASON_PALETTES, first) ||
+      !Object.hasOwn(GENRE_PALETTES, second)
+    ) {
+      return null;
+    }
+    return mixPalette(first as Season, second as GenreFamily);
   }
   return null;
 }
