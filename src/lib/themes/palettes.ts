@@ -222,6 +222,62 @@ export function mixPalette(season: Season, genre: GenreFamily): ThemePalette {
   };
 }
 
+export const SEASON_OPTIONS: ReadonlyArray<{
+  id: Season;
+  palette: ThemePalette;
+  labelKey: string;
+}> = [
+  {
+    id: "spring",
+    palette: SEASON_PALETTES.spring,
+    labelKey: "studio.season.spring",
+  },
+  {
+    id: "summer",
+    palette: SEASON_PALETTES.summer,
+    labelKey: "studio.season.summer",
+  },
+  {
+    id: "autumn",
+    palette: SEASON_PALETTES.autumn,
+    labelKey: "studio.season.autumn",
+  },
+  {
+    id: "winter",
+    palette: SEASON_PALETTES.winter,
+    labelKey: "studio.season.winter",
+  },
+];
+
+export const GENRE_OPTIONS: ReadonlyArray<{
+  id: GenreFamily;
+  palette: ThemePalette;
+  labelKey: string;
+}> = [
+  {
+    id: "jazz_soul",
+    palette: GENRE_PALETTES.jazz_soul,
+    labelKey: "studio.genre.jazz_soul",
+  },
+  {
+    id: "electronic",
+    palette: GENRE_PALETTES.electronic,
+    labelKey: "studio.genre.electronic",
+  },
+  {
+    id: "ambient",
+    palette: GENRE_PALETTES.ambient,
+    labelKey: "studio.genre.ambient",
+  },
+  { id: "pop", palette: GENRE_PALETTES.pop, labelKey: "studio.genre.pop" },
+  { id: "rock", palette: GENRE_PALETTES.rock, labelKey: "studio.genre.rock" },
+  {
+    id: "metal",
+    palette: GENRE_PALETTES.metal,
+    labelKey: "studio.genre.metal",
+  },
+];
+
 export function paletteById(id: string): ThemePalette | null {
   const [kind, first, second] = id.split(":");
   if (kind === "season" && first) {

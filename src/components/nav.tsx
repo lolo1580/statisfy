@@ -16,6 +16,7 @@ const LINKS = [
   { href: "/compare", key: "nav.compare" },
   { href: "/wrapped", key: "nav.recap" },
   { href: "/history", key: "nav.history" },
+  { href: "/studio", key: "nav.studio" },
   { href: "/settings", key: "nav.settings" },
 ];
 
