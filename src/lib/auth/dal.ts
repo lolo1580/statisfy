@@ -15,6 +15,7 @@ export type CurrentUser = {
   emailNotifications: boolean;
   dashboardConfig: string | null;
   historyConfig: string | null;
+  themeConfig: string | null;
   isAdmin: boolean;
 };
 
@@ -38,6 +39,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser> => {
       emailNotifications: true,
       dashboardConfig: true,
       historyConfig: true,
+      themeConfig: true,
       isAdmin: true,
     },
   });
@@ -61,6 +63,7 @@ export async function getOptionalUser(): Promise<CurrentUser | null> {
       emailNotifications: true,
       dashboardConfig: true,
       historyConfig: true,
+      themeConfig: true,
       isAdmin: true,
     },
   });

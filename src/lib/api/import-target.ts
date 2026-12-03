@@ -55,6 +55,7 @@ async function userFromBasic(
       emailNotifications: user.emailNotifications,
       dashboardConfig: user.dashboardConfig,
       historyConfig: user.historyConfig,
+      themeConfig: user.themeConfig,
       isAdmin: user.isAdmin,
     };
   } catch {

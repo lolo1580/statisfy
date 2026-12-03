@@ -59,6 +59,8 @@ model User {
   dashboardConfig String?
   // Configuration JSON de l'historique (ordre, visibilité, variantes).
   historyConfig String?
+  // Configuration JSON du thème automatique (mode, palette, cache).
+  themeConfig String?
 
   // Didacticiel : accueil affiché une seule fois, checklist masquée manuellement.
   onboardedAt       DateTime?
