@@ -1,0 +1,240 @@
+import type {
+  GenreFamily,
+  Season,
+  ThemeAccent,
+  ThemePalette,
+  ThemeTokens,
+} from "./types";
+
+const season = (
+  id: string,
+  mode: "light" | "dark",
+  tokens: ThemeTokens,
+): ThemePalette => ({ id: `season:${id}`, mode, tokens });
+
+const accent = (
+  value: string,
+  soft: string,
+  on: string,
+  chart: readonly [string, string, string, string],
+): ThemeAccent => ({
+  accent: value,
+  accentSoft: soft,
+  onAccent: on,
+  chart,
+});
+
+export const SEASON_PALETTES: Record<Season, ThemePalette> = {
+  spring: season("spring", "light", {
+    background: "#f7f2e8",
+    surface: "#fffdf8",
+    surface2: "#efe7d9",
+    border: "#e4dacb",
+    foreground: "#26312b",
+    muted: "#728176",
+    accent: "#3d9b67",
+    accentSoft: "#d9f0e2",
+    onAccent: "#ffffff",
+    chart: ["#3d9b67", "#b23a5b", "#3e6f9e", "#9a5a24"],
+  }),
+  summer: season("summer", "dark", {
+    background: "#061b1b",
+    surface: "#0b2b29",
+    surface2: "#0e3834",
+    border: "#1f4a44",
+    foreground: "#eafff9",
+    muted: "#84bdb1",
+    accent: "#2ee6c5",
+    accentSoft: "#0d4a42",
+    onAccent: "#04110c",
+    chart: ["#2ee6c5", "#b6ff6b", "#7c8cff", "#ffb38a"],
+  }),
+  autumn: season("autumn", "dark", {
+    background: "#1b1210",
+    surface: "#2a1c17",
+    surface2: "#33231c",
+    border: "#4b2e21",
+    foreground: "#f8eee6",
+    muted: "#b99c8a",
+    accent: "#e8a45c",
+    accentSoft: "#3a2418",
+    onAccent: "#1b1210",
+    chart: ["#e8a45c", "#c97a4a", "#8a4f2d", "#f3c38b"],
+  }),
+  winter: season("winter", "dark", {
+    background: "#0a1420",
+    surface: "#122134",
+    surface2: "#172b42",
+    border: "#29405c",
+    foreground: "#edf6ff",
+    muted: "#8eabc7",
+    accent: "#9fc9ff",
+    accentSoft: "#132a44",
+    onAccent: "#07101a",
+    chart: ["#9fc9ff", "#6d9bd1", "#c9b8ff", "#e8f4ff"],
+  }),
+};
+
+export const GENRE_ACCENTS: Record<
+  GenreFamily,
+  { dark: ThemeAccent; light: ThemeAccent }
+> = {
+  jazz_soul: {
+    dark: accent("#e8a45c", "#3a2418", "#1b1210", [
+      "#e8a45c",
+      "#c97a4a",
+      "#8a4f2d",
+      "#f3c38b",
+    ]),
+    light: accent("#9a5a24", "#f6e3d2", "#ffffff", [
+      "#9a5a24",
+      "#b06a34",
+      "#7a431c",
+      "#c78a55",
+    ]),
+  },
+  electronic: {
+    dark: accent("#2ee6c5", "#062f2a", "#04110c", [
+      "#2ee6c5",
+      "#19a88f",
+      "#b6ff6b",
+      "#7c8cff",
+    ]),
+    light: accent("#067a68", "#d9fbf4", "#ffffff", [
+      "#067a68",
+      "#0f8f7a",
+      "#3d6f5c",
+      "#355c9e",
+    ]),
+  },
+  ambient: {
+    dark: accent("#9fc9ff", "#132a44", "#07101a", [
+      "#9fc9ff",
+      "#6d9bd1",
+      "#c9b8ff",
+      "#e8f4ff",
+    ]),
+    light: accent("#3e6f9e", "#e2eef9", "#ffffff", [
+      "#3e6f9e",
+      "#5b86ad",
+      "#6d5ce7",
+      "#7a8fa6",
+    ]),
+  },
+  pop: {
+    dark: accent("#ff8fb1", "#3a1f2a", "#1a0d13", [
+      "#ff8fb1",
+      "#ffb38a",
+      "#7cc997",
+      "#b68cff",
+    ]),
+    light: accent("#b23a5b", "#fbe2ea", "#ffffff", [
+      "#b23a5b",
+      "#c05a73",
+      "#3d9b67",
+      "#6d5ce7",
+    ]),
+  },
+  rock: {
+    dark: accent("#ff7a45", "#3a1b12", "#1a0d08", [
+      "#ff7a45",
+      "#d95a32",
+      "#9fb0bd",
+      "#f2c14e",
+    ]),
+    light: accent("#b5441f", "#f9e3d8", "#ffffff", [
+      "#b5441f",
+      "#9a3a1c",
+      "#55656f",
+      "#8a6a1f",
+    ]),
+  },
+  metal: {
+    dark: accent("#ef4444", "#3a0e12", "#1a0608", [
+      "#ef4444",
+      "#b91c1c",
+      "#e5e7eb",
+      "#7c3aed",
+    ]),
+    light: accent("#a51b1b", "#f5dada", "#ffffff", [
+      "#a51b1b",
+      "#7f1d1d",
+      "#4b5563",
+      "#6d28d9",
+    ]),
+  },
+};
+
+const GENRE_BASE: Omit<
+  ThemeTokens,
+  "accent" | "accentSoft" | "onAccent" | "chart"
+> = {
+  background: "#0b1210",
+  surface: "#111c18",
+  surface2: "#16241e",
+  border: "#243a30",
+  foreground: "#e9f5ef",
+  muted: "#8da89c",
+};
+
+function genrePalette(id: GenreFamily): ThemePalette {
+  return {
+    id: `genre:${id}`,
+    mode: "dark",
+    tokens: {
+      ...GENRE_BASE,
+      ...GENRE_ACCENTS[id].dark,
+    },
+  };
+}
+
+export const GENRE_PALETTES: Record<GenreFamily, ThemePalette> = {
+  jazz_soul: genrePalette("jazz_soul"),
+  electronic: genrePalette("electronic"),
+  ambient: genrePalette("ambient"),
+  pop: genrePalette("pop"),
+  rock: genrePalette("rock"),
+  metal: genrePalette("metal"),
+};
+
+export const MIX_EXAMPLES: ReadonlyArray<{
+  season: Season;
+  genre: GenreFamily;
+}> = [
+  { season: "autumn", genre: "jazz_soul" },
+  { season: "summer", genre: "electronic" },
+  { season: "winter", genre: "ambient" },
+  { season: "spring", genre: "pop" },
+  { season: "autumn", genre: "rock" },
+  { season: "winter", genre: "metal" },
+];
+
+export function mixPalette(season: Season, genre: GenreFamily): ThemePalette {
+  const base = SEASON_PALETTES[season];
+  const accent = GENRE_ACCENTS[genre][season === "spring" ? "light" : "dark"];
+  return {
+    id: `mix:${season}:${genre}`,
+    mode: base.mode,
+    tokens: {
+      ...base.tokens,
+      ...accent,
+    },
+  };
+}
+
+export function paletteById(id: string): ThemePalette | null {
+  const [kind, first, second] = id.split(":");
+  if (kind === "season" && first) {
+    return SEASON_PALETTES[first as Season] ?? null;
+  }
+  if (kind === "genre" && first) {
+    return GENRE_PALETTES[first as GenreFamily] ?? null;
+  }
+  if (kind === "mix" && first && second) {
+    const seasonId = first as Season;
+    const genreId = second as GenreFamily;
+    if (!SEASON_PALETTES[seasonId] || !GENRE_PALETTES[genreId]) return null;
+    return mixPalette(seasonId, genreId);
+  }
+  return null;
+}
