@@ -39,6 +39,10 @@ pour être **simple à déployer**, **rapide** et **agréable à explorer**.
   glisser-déposer ou avec des flèches, et choisir le style du graphique temporel
   (aire, barres ou ligne). Enregistrée sur le compte et réinitialisable à tout
   moment.
+- **Thèmes automatiques** : palettes propres à chaque compte, guidées par la
+  saison locale, la famille musicale dominante sur 30 jours, ou les deux. Trois
+  modes (Saison, Style musical, Mixte), six familles dont rock et metal,
+  recalcul hebdomadaire, thème figé ou choisi manuellement, page `/studio`.
 - **Exploration** : pages détail **artiste** et **titre**, **recherche** dans la
   bibliothèque.
 - **Récapitulatif (« Wrapped »)** : synthèse par année ou par mois avec

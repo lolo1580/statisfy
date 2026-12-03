@@ -37,6 +37,10 @@ to be **easy to deploy**, **fast** and **pleasant to explore**.
   panels, reorder them by drag-and-drop or with arrow buttons, and pick the
   time-chart style (area, bars or line). Saved on the account and resettable at
   any time.
+- **Automatic themes**: per-account palettes driven by the local season,
+  the dominant music family over 30 days, or both. Three modes (season,
+  music style, mix), six families including rock and metal, weekly refresh,
+  freeze/manual selection, and a dedicated `/studio` page.
 - **Exploration**: **artist** and **track** detail pages, **search** across your
   library.
 - **Recap ("Wrapped")**: yearly or monthly summary with comparison to the

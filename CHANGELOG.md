@@ -11,6 +11,11 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- **Thèmes automatiques** : chaque compte peut activer une palette qui suit
+  la saison locale, sa famille musicale dominante sur 30 jours, ou les deux.
+  Trois modes (Saison, Style musical, Mixte), six familles dont rock et metal,
+  recalcul hebdomadaire, thème figé ou choisi manuellement, page `/studio`.
+  Aucun plugin ni CSS utilisateur.
 - **Tableau de bord et historique personnalisables par compte** : mode
   « Personnaliser » permettant de masquer/afficher les panneaux, de les
   réordonner par glisser-déposer ou avec des flèches, et de choisir le type du
