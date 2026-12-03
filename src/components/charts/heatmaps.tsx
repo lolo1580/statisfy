@@ -32,7 +32,7 @@ export function Heatmap({ days }: { days: { day: string; plays: number }[] }) {
     if (value <= 0) return "var(--surface-2)";
     const level = Math.min(4, Math.ceil((value / max) * 4));
     const alpha = [0.25, 0.45, 0.7, 1][level - 1] ?? 1;
-    return `rgba(25, 209, 138, ${alpha})`;
+    return `color-mix(in srgb, var(--accent) ${Math.round(alpha * 100)}%, transparent)`;
   };
 
   return (
@@ -67,7 +67,9 @@ export function Heatmap({ days }: { days: { day: string; plays: number }[] }) {
           <span
             key={alpha}
             className="h-2.5 w-2.5 rounded-sm"
-            style={{ background: `rgba(25, 209, 138, ${alpha})` }}
+            style={{
+              background: `color-mix(in srgb, var(--accent) ${Math.round(alpha * 100)}%, transparent)`,
+            }}
             aria-hidden
           />
         ))}
@@ -104,7 +106,7 @@ export function WeekdayHourHeatmap({
     if (value <= 0) return "var(--surface-2)";
     const level = Math.min(4, Math.ceil((value / max) * 4));
     const alpha = [0.25, 0.45, 0.7, 1][level - 1] ?? 1;
-    return `rgba(25, 209, 138, ${alpha})`;
+    return `color-mix(in srgb, var(--accent) ${Math.round(alpha * 100)}%, transparent)`;
   };
 
   return (
@@ -151,7 +153,9 @@ export function WeekdayHourHeatmap({
           <span
             key={alpha}
             className="h-2.5 w-2.5 rounded-sm"
-            style={{ background: `rgba(25, 209, 138, ${alpha})` }}
+            style={{
+              background: `color-mix(in srgb, var(--accent) ${Math.round(alpha * 100)}%, transparent)`,
+            }}
             aria-hidden
           />
         ))}

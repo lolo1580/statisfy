@@ -154,24 +154,24 @@ export function CompareChart({
               <linearGradient id={gradientAId} x1="0" y1="0" x2="0" y2="1">
                 <stop
                   offset="0%"
-                  stopColor="var(--accent)"
+                  stopColor="var(--chart-1)"
                   stopOpacity="0.28"
                 />
                 <stop
                   offset="100%"
-                  stopColor="var(--accent)"
+                  stopColor="var(--chart-1)"
                   stopOpacity="0.02"
                 />
               </linearGradient>
               <linearGradient id={gradientBId} x1="0" y1="0" x2="0" y2="1">
                 <stop
                   offset="0%"
-                  stopColor="var(--violet)"
+                  stopColor="var(--chart-2)"
                   stopOpacity="0.24"
                 />
                 <stop
                   offset="100%"
-                  stopColor="var(--violet)"
+                  stopColor="var(--chart-2)"
                   stopOpacity="0.02"
                 />
               </linearGradient>
@@ -196,7 +196,7 @@ export function CompareChart({
             <path
               d={lineB}
               fill="none"
-              stroke="var(--violet)"
+              stroke="var(--chart-2)"
               strokeWidth={2}
               vectorEffect="non-scaling-stroke"
               strokeLinejoin="round"
@@ -206,7 +206,7 @@ export function CompareChart({
             <path
               d={lineA}
               fill="none"
-              stroke="var(--accent)"
+              stroke="var(--chart-1)"
               strokeWidth={2}
               vectorEffect="non-scaling-stroke"
               strokeLinejoin="round"

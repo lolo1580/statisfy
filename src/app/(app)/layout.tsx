@@ -9,6 +9,8 @@ import { CommandPalette } from "@/components/command-palette";
 import { OpenObserveRum } from "@/components/openobserve-rum";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { ThemeSwitcher } from "@/components/theme-switcher";
+import { ThemeStyle } from "@/components/theme-style";
+import { getUserTheme } from "@/lib/themes/service";
 import { getI18n } from "@/i18n/server";
 import { getRumConfig, toClientRumConfig } from "@/lib/rum";
 import { appName, appVersion } from "@/lib/env";
@@ -23,6 +25,7 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const user = await getCurrentUser();
+  const autoTheme = await getUserTheme(user);
   const { locale, t } = await getI18n();
   const themeCookie = (await cookies()).get(THEME_COOKIE)?.value;
   const theme = isTheme(themeCookie) ? themeCookie : defaultTheme;
@@ -35,6 +38,7 @@ export default async function AppLayout({
 
   return (
     <div className="mx-auto w-full max-w-6xl px-5 py-6 sm:px-8 xl:max-w-7xl 3xl:max-w-[1720px] 4xl:max-w-[2000px]">
+      {autoTheme ? <ThemeStyle palette={autoTheme} /> : null}
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:text-accent focus:shadow-lg"
@@ -59,7 +63,13 @@ export default async function AppLayout({
           <CommandPalette isAdmin={user.isAdmin} />
         </div>
         <div className="hidden items-center gap-3 text-sm md:flex">
-          <ThemeSwitcher current={theme} />
+          <Link
+            href="/studio"
+            className="rounded-lg border border-border px-3 py-2 text-muted transition-colors hover:border-accent/40 hover:text-accent"
+          >
+            {t("studio.open")}
+          </Link>
+          {autoTheme ? null : <ThemeSwitcher current={theme} />}
           <LocaleSwitcher current={locale} />
           <form action={logout}>
             <button
