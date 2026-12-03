@@ -39,7 +39,7 @@ export async function saveThemeConfig(
     }).catch(() => undefined);
     return { error: t("err.actionFailed") };
   }
-  revalidatePath("/studio");
+  revalidatePath("/settings/studio");
   revalidatePath("/dashboard");
   return { ok: true, config: normalized };
 }

@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/settings/sources", key: "settings.nav.sources" },
   { href: "/settings/import", key: "settings.nav.import" },
   { href: "/settings/activity", key: "settings.nav.activity" },
+  { href: "/settings/studio", key: "settings.nav.studio" },
   { href: "/settings/data", key: "settings.nav.data" },
 ] as const;
 
