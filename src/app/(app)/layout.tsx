@@ -58,6 +58,7 @@ export default async function AppLayout({
           isAdmin={user.isAdmin}
           theme={theme}
           locale={locale}
+          autoTheme={Boolean(autoTheme)}
         />
         <div className="order-last w-full sm:order-none sm:max-w-2xl sm:flex-1">
           <CommandPalette isAdmin={user.isAdmin} />
