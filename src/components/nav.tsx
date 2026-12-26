@@ -24,11 +24,13 @@ export function Nav({
   isAdmin = false,
   theme,
   locale,
+  autoTheme = false,
 }: {
   pendingCount?: number;
   isAdmin?: boolean;
   theme: Theme;
   locale: Locale;
+  autoTheme?: boolean;
 }) {
   const pathname = usePathname();
   const { t } = useI18n();
@@ -151,7 +153,7 @@ export function Nav({
             </div>
             <div className="mt-2 border-t border-border pt-2">
               <div className="flex items-center justify-between gap-2 px-1 py-1">
-                <ThemeSwitcher current={theme} />
+                {autoTheme ? null : <ThemeSwitcher current={theme} />}
                 <LocaleSwitcher current={locale} />
               </div>
               <form action={logout} className="mt-1">

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/dal";
-import { getArtistDetail, type StatsRange } from "@/lib/stats";
+import type { StatsRange } from "@/lib/stats";
+import { getArtistDetail } from "@/lib/stats/cached";
 import { RangeTabs } from "@/components/range-tabs";
 import { parseRange } from "@/lib/range";
 import { resolveRangeParam } from "@/lib/range-preference";
@@ -121,7 +122,7 @@ export default async function ArtistPage({
           <SectionTitle title={t("dash.overTime")} />
           <AreaChart
             points={detail.daily.map((d) => ({
-              label: formatDayShort(d.day),
+              label: formatDayShort(d.day, locale),
               value: d.msPlayed,
               title: dayTitle(d.day),
             }))}
@@ -206,7 +207,7 @@ export default async function ArtistPage({
                 >
                   {play.trackName}
                 </Link>
-                <span className="hidden text-right text-xs text-muted sm:block">
+                <span className="whitespace-nowrap text-right text-xs text-muted">
                   {formatDateTime(play.playedAt, user.timezone, locale)}
                 </span>
                 <Badge>{formatDuration(play.msPlayed, locale)}</Badge>

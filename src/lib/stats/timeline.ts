@@ -2,7 +2,13 @@ import "server-only";
 
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db";
-import { dayKey, hourOf } from "../format";
+import { dayKey, hourOf, startOfLocalDay } from "../format";
+import {
+  aggregatesAreFresh,
+  getStoredArtistDailyStats,
+  getStoredDailyStats,
+  getStoredTrackDailyStats,
+} from "./daily-store";
 import {
   BUCKET_SECONDS,
   DAY_MS,
@@ -58,11 +64,107 @@ export async function getTimeBuckets(
   }));
 }
 
+/** Construit une série continue à partir d'agrégats quotidiens matérialisés. */
+function buildDailySeries(
+  stats: readonly DailyStat[],
+  timeZone: string,
+  range: StatsRange,
+): DailyStat[] {
+  const now = new Date();
+  const startDay = range.from
+    ? dayKey(range.from, timeZone)
+    : range.days
+      ? dayKey(new Date(now.getTime() - range.days * DAY_MS), timeZone)
+      : (stats[0]?.day ?? dayKey(now, timeZone));
+  // `to` est exclusif : le dernier jour inclus est la veille si `to` tombe
+  // exactement à minuit local.
+  const endDay = range.to
+    ? dayKey(new Date(range.to.getTime() - 1), timeZone)
+    : dayKey(now, timeZone);
+
+  const totalDays = Math.max(
+    1,
+    Math.round(
+      (Date.parse(`${endDay}T00:00:00Z`) -
+        Date.parse(`${startDay}T00:00:00Z`)) /
+        DAY_MS,
+    ) + 1,
+  );
+
+  const daily = new Map<string, DailyStat>();
+  for (let i = 0; i < totalDays; i += 1) {
+    const key = new Date(Date.parse(`${startDay}T00:00:00Z`) + i * DAY_MS)
+      .toISOString()
+      .slice(0, 10);
+    daily.set(key, { day: key, msPlayed: 0, plays: 0 });
+  }
+
+  for (const stat of stats) {
+    if (stat.day < startDay || stat.day > endDay) continue;
+    const entry = daily.get(stat.day) ?? {
+      day: stat.day,
+      msPlayed: 0,
+      plays: 0,
+    };
+    entry.msPlayed += stat.msPlayed;
+    entry.plays += stat.plays;
+    daily.set(stat.day, entry);
+  }
+
+  return [...daily.values()].sort((a, b) => a.day.localeCompare(b.day));
+}
+
+/** Les agrégats ne représentent que des jours locaux complets. */
+function isAlignedToLocalDays(range: StatsRange, timeZone: string): boolean {
+  if (
+    range.from &&
+    startOfLocalDay(timeZone, range.from).getTime() !== range.from.getTime()
+  ) {
+    return false;
+  }
+  if (
+    range.to &&
+    startOfLocalDay(timeZone, range.to).getTime() !== range.to.getTime()
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export async function getDailyStats(
   userId: string,
   timeZone: string,
   range: StatsRange,
 ): Promise<DailyStat[]> {
+  // Chemin rapide : agrégats quotidiens matérialisés (une ligne par jour).
+  // Les tables artiste/titre couvrent les fiches détail ; l'album n'a pas de
+  // page dédiée et retombe sur les écoutes brutes.
+  const stored = range.artistId
+    ? await getStoredArtistDailyStats(userId, range.artistId)
+    : range.trackId
+      ? await getStoredTrackDailyStats(userId, range.trackId)
+      : range.albumId
+        ? []
+        : await getStoredDailyStats(userId);
+
+  const kind = range.artistId ? "artist" : range.trackId ? "track" : "user";
+  const canUseStored =
+    !range.albumId &&
+    stored.length > 0 &&
+    isAlignedToLocalDays(range, timeZone) &&
+    (await aggregatesAreFresh(
+      userId,
+      timeZone,
+      kind,
+      range.to ? dayKey(new Date(range.to.getTime() - 1), timeZone) : undefined,
+    ));
+
+  if (canUseStored) {
+    return buildDailySeries(stored, timeZone, range);
+  }
+
+  // Repli pour les bases migrées mais pas encore backfillées, pour les bornes
+  // non alignées sur des jours locaux, ou quand les agrégats sont en retard.
   const buckets = await getTimeBuckets(userId, range);
 
   const daily = new Map<string, DailyStat>();
@@ -79,7 +181,9 @@ export async function getDailyStats(
 
   // Pré-remplit chaque jour (heure locale) afin d'avoir un graphe continu.
   const startDay = dayKey(new Date(startMs), timeZone);
-  const endDay = dayKey(range.to ?? new Date(), timeZone);
+  const endDay = range.to
+    ? dayKey(new Date(range.to.getTime() - 1), timeZone)
+    : dayKey(new Date(), timeZone);
   const totalDays = Math.max(
     1,
     Math.round(
@@ -134,7 +238,9 @@ export async function getTimelineStats(
     startMs = bucketDate(hourBuckets[0].bucket).getTime();
   }
   const startDay = dayKey(new Date(startMs), timeZone);
-  const endDay = dayKey(range.to ?? new Date(), timeZone);
+  const endDay = range.to
+    ? dayKey(new Date(range.to.getTime() - 1), timeZone)
+    : dayKey(new Date(), timeZone);
   const totalDays = Math.max(
     1,
     Math.round(

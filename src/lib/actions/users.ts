@@ -11,6 +11,8 @@ import { INVITATION_TTL_DAYS } from "../invitation-rules";
 import { generateTemporaryPassword } from "../temp-password";
 import { logEvent } from "../log";
 import { getI18n } from "@/i18n/server";
+import { getSmtpSettings, isSmtpConfigured } from "../email/config";
+import { sendInvitationEmail } from "../email/service";
 import type { MutationOutcome } from "../optimistic";
 
 export type AdminState =
@@ -162,7 +164,7 @@ export async function createInvitationAction(
   _state: AdminState,
   formData: FormData,
 ): Promise<AdminState> {
-  const { t } = await getI18n();
+  const { locale, t } = await getI18n();
   const admin = await getAdminUser();
   if (!admin) return { error: t("err.forbidden") };
 
@@ -173,13 +175,37 @@ export async function createInvitationAction(
   if (emailRaw && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
     return { error: t("validation.email") };
   }
-  const days = Number(formData.get("days")) || INVITATION_TTL_DAYS;
+  const requestedDays = Number(formData.get("days")) || INVITATION_TTL_DAYS;
+  const days =
+    Number.isFinite(requestedDays) && requestedDays >= 1
+      ? Math.min(Math.floor(requestedDays), 365)
+      : INVITATION_TTL_DAYS;
 
   const invitation = await createInvitation({
     createdById: admin.id,
     email: emailRaw || null,
     days,
   });
+
+  let emailed = false;
+  if (emailRaw && isSmtpConfigured(await getSmtpSettings())) {
+    const delivery = await sendInvitationEmail(
+      emailRaw,
+      invitation.token,
+      days,
+      locale,
+    );
+    emailed = delivery.ok;
+    if (!delivery.ok) {
+      await logEvent({
+        level: "warn",
+        source: "admin",
+        message: "Échec d'envoi de l'invitation par e-mail",
+        userId: admin.id,
+        meta: { email: emailRaw, error: delivery.error },
+      });
+    }
+  }
 
   await logEvent({
     level: "info",
@@ -189,7 +215,11 @@ export async function createInvitationAction(
     meta: { email: emailRaw || null, days },
   });
   revalidatePath("/admin/invitations");
-  return { ok: true, inviteUrl: `/register?invite=${invitation.token}` };
+  return {
+    ok: true,
+    inviteUrl: `/register?invite=${invitation.token}`,
+    message: t(emailed ? "msg.inviteSent" : "msg.inviteCreated"),
+  };
 }
 
 /** Révoque une invitation non consommée. */
@@ -230,9 +260,13 @@ export async function changePassword(
 
   const current = String(formData.get("currentPassword") ?? "");
   const next = String(formData.get("newPassword") ?? "");
+  const confirm = String(formData.get("confirmPassword") ?? "");
 
   if (next.length < 8 || !/[a-zA-Z]/.test(next) || !/[0-9]/.test(next)) {
     return { error: t("validation.passwordMin") };
+  }
+  if (next !== confirm) {
+    return { error: t("validation.passwordMatch") };
   }
 
   const row = await prisma.user.findUnique({ where: { id: user.id } });

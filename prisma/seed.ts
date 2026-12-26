@@ -121,6 +121,7 @@ async function main() {
       name: "Démo",
       passwordHash: await hashPassword(DEMO_PASSWORD),
       timezone: DEMO_TZ,
+      emailVerifiedAt: new Date(),
       isAdmin: true,
     },
   });
@@ -141,10 +142,19 @@ async function main() {
   }
 
   // Les fichiers Spotify ne contiennent pas d'image : on complète via Spotify.
-  const enriched = await enrichMissingImages(user.id, { max: 60 });
-  console.log(
-    `🖼️  Visuels : ${enriched.albumsUpdated}/${enriched.albumsChecked} album(s), ${enriched.artistsUpdated}/${enriched.artistsChecked} artiste(s).`,
-  );
+  // L'enrichissement est optionnel : le seed doit fonctionner sans identifiants
+  // Spotify (et sans accès réseau) pour les installations locales.
+  try {
+    const enriched = await enrichMissingImages(user.id, { max: 60 });
+    console.log(
+      `🖼️  Visuels : ${enriched.albumsUpdated}/${enriched.albumsChecked} album(s), ${enriched.artistsUpdated}/${enriched.artistsChecked} artiste(s).`,
+    );
+  } catch (error) {
+    console.warn(
+      "⚠️  Enrichissement des visuels ignoré :",
+      error instanceof Error ? error.message : error,
+    );
+  }
 
   // Vérifie le parseur d'export Spotify (format « Extended »).
   const parsed = parseSpotifyHistory(

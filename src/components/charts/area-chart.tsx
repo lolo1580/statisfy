@@ -18,9 +18,12 @@ import { axisTicks, compactDuration, smoothLine } from "./shared";
 export function AreaChart({
   points,
   height = 200,
+  showArea = true,
 }: {
   points: { label: string; value: number; title?: string }[];
   height?: number;
+  /** `false` pour une simple ligne (sans remplissage). */
+  showArea?: boolean;
 }) {
   const { locale, t } = useI18n();
   const [hover, setHover] = useState<number | null>(null);
@@ -164,7 +167,7 @@ export function AreaChart({
                 />
               );
             })}
-            <path d={area} fill={`url(#${gradientId})`} />
+            {showArea ? <path d={area} fill={`url(#${gradientId})`} /> : null}
             <path
               d={line}
               fill="none"

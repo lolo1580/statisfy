@@ -1,6 +1,27 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useFormStatus } from "react-dom";
+
+function SubmitButton({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      className={className}
+      disabled={pending}
+      aria-busy={pending}
+    >
+      {children}
+    </button>
+  );
+}
 
 /**
  * Formulaire lié à une server action, avec confirmation avant envoi.
@@ -29,9 +50,7 @@ export function ConfirmForm({
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
-      <button type="submit" className={className}>
-        {children}
-      </button>
+      <SubmitButton className={className}>{children}</SubmitButton>
     </form>
   );
 }

@@ -13,8 +13,17 @@ export function Feedback({
   state: { error?: string; message?: string } | undefined;
 }) {
   if (!state) return null;
-  if (state.error) return <p className="text-sm text-danger">{state.error}</p>;
+  if (state.error)
+    return (
+      <p role="alert" className="text-sm text-danger">
+        {state.error}
+      </p>
+    );
   if (state.message)
-    return <p className="text-sm text-accent">{state.message}</p>;
+    return (
+      <p role="status" aria-live="polite" className="text-sm text-accent">
+        {state.message}
+      </p>
+    );
   return null;
 }

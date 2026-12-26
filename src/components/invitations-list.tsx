@@ -7,6 +7,7 @@ import { Spinner, useOptimisticList } from "@/components/optimistic";
 import { createTempId, type OptimisticMeta } from "@/lib/optimistic";
 import { INVITATION_TTL_CHOICES } from "@/lib/invitation-rules";
 import { useI18n } from "@/components/i18n-provider";
+import { useToast } from "@/components/toast";
 import { Badge, EmptyState } from "@/components/ui";
 import { inputClass } from "@/components/form-ui";
 import { formatDateTime } from "@/lib/format";
@@ -41,6 +42,7 @@ export function InvitationsList({
   timezone: string;
 }) {
   const { t, locale } = useI18n();
+  const { toast } = useToast();
   const { items, errors, dismissError, isPending, create, remove } =
     useOptimisticList(invitations, { fallbackError: t("err.actionFailed") });
 
@@ -78,6 +80,7 @@ export function InvitationsList({
         formData.set("days", String(parsedDays));
         const result = await createInvitationAction(undefined, formData);
         if (result?.error) return { error: result.error };
+        if (result?.message) toast(result.message);
         return { ok: true };
       },
       { position: "start" },
@@ -86,6 +89,7 @@ export function InvitationsList({
   };
 
   const revoke = (id: string) => {
+    if (!window.confirm(t("settings.confirmRevokeInvitation"))) return;
     remove(id, async () => {
       const formData = new FormData();
       formData.set("invitationId", id);

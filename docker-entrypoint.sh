@@ -89,6 +89,36 @@ if ! (cd /app/prisma-cli && ./node_modules/.bin/prisma db execute --file prisma/
   echo "⚠ Index trigram indisponibles (extension pg_trgm refusée ?)."
 fi
 
+echo "→ Vérification des agrégats quotidiens…"
+# Première exécution après mise à jour, ou agrégats incohérents : on les
+# reconstruit en SQL (l'image standalone n'embarque pas tsx). En cas d'échec,
+# l'application retombe sur les écoutes brutes pour les lectures concernées.
+if [ -n "${DATABASE_URL:-}" ] && command -v psql >/dev/null 2>&1; then
+  # Vérifie la cohérence globale des trois tables avec les écoutes brutes.
+  # Un écart (table partielle, jour manquant, doublon) déclenche le backfill.
+  if ! daily_rows=$(psql "$DATABASE_URL" -tAc 'select
+    (select count(*) from "Play" where "counted") <> (select coalesce(sum("plays"), 0) from "UserDailyStat")
+    or (select coalesce(sum("msPlayed"), 0) from "Play" where "counted") <> (select coalesce(sum("msPlayed"), 0) from "UserDailyStat")
+    or (select count(*) from "Play" where "counted") <> (select coalesce(sum("plays"), 0) from "UserArtistDailyStat")
+    or (select coalesce(sum("msPlayed"), 0) from "Play" where "counted") <> (select coalesce(sum("msPlayed"), 0) from "UserArtistDailyStat")
+    or (select count(*) from "Play" where "counted") <> (select coalesce(sum("plays"), 0) from "UserTrackDailyStat")
+    or (select coalesce(sum("msPlayed"), 0) from "Play" where "counted") <> (select coalesce(sum("msPlayed"), 0) from "UserTrackDailyStat")' 2>/dev/null); then
+    daily_rows="skip"
+  else
+    daily_rows=$(printf '%s' "$daily_rows" | tr -d '[:space:]')
+  fi
+  if [ "$daily_rows" = "t" ]; then
+    echo "  Reconstruction initiale des agrégats (base existante)…"
+    if ! psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f /app/prisma-cli/prisma/backfill-daily-stats.sql; then
+      echo "⚠ Backfill des agrégats impossible (repli sur les écoutes brutes)."
+    fi
+  elif [ "$daily_rows" = "skip" ]; then
+    echo "  Table indisponible : étape ignorée."
+  else
+    echo "  Agrégats déjà présents."
+  fi
+fi
+
 echo "→ Démarrage de Statisfy sur le port ${PORT:-3000}…"
 # `next start` est remplacé par le serveur `standalone` (`node server.js`).
 # On force l'écoute sur toutes les interfaces : `HOSTNAME` est défini par Docker

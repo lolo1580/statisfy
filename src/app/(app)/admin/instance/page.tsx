@@ -1,3 +1,5 @@
+import { getCurrentUser } from "@/lib/auth/dal";
+import { listBackupFiles } from "@/lib/backup";
 import {
   SETTING_ALLOW_REGISTRATION,
   getMinListenRatio,
@@ -5,6 +7,7 @@ import {
 } from "@/lib/settings";
 import { setMinListenRatio, setRegistration } from "@/lib/actions/connections";
 import { getWebhookConfig } from "@/lib/webhook";
+import { getSmtpSettings, isSmtpForcedOffByEnv } from "@/lib/email/config";
 import {
   getRumConfig,
   getRumSettings,
@@ -12,7 +15,9 @@ import {
   isRumForcedOffByEnv,
 } from "@/lib/rum";
 import { RumForm } from "@/components/rum-form";
-import { formatRelative } from "@/lib/format";
+import { ActionForm } from "@/components/action-form";
+import { SmtpForm } from "@/components/smtp-form";
+import { formatDateTime, formatRelative } from "@/lib/format";
 import { RestoreForm } from "@/components/admin-forms";
 import { WebhookForm } from "@/components/webhook-form";
 import { Card, SectionTitle } from "@/components/ui";
@@ -23,6 +28,7 @@ export const dynamic = "force-dynamic";
 /** Réglages de l'instance : inscriptions, export et restauration de la base. */
 export default async function AdminInstancePage() {
   const { locale, t } = await getI18n();
+  const user = await getCurrentUser();
   const registrationStored = await getSetting(SETTING_ALLOW_REGISTRATION);
   const registrationEnabled =
     registrationStored === null
@@ -30,6 +36,9 @@ export default async function AdminInstancePage() {
       : registrationStored === "true";
   const minListenRatio = await getMinListenRatio();
   const webhook = await getWebhookConfig();
+  const smtp = await getSmtpSettings();
+  const { password: smtpPassword, ...smtpFormSettings } = smtp;
+  const smtpForcedOff = isSmtpForcedOffByEnv();
   const rum = await getRumConfig();
   const rumSettings = await getRumSettings();
   const rumStatus = await getRumStatus();
@@ -42,6 +51,11 @@ export default async function AdminInstancePage() {
   const rumLastError = rumStatus.lastErrorAt
     ? formatRelative(new Date(rumStatus.lastErrorAt), locale)
     : null;
+  const backups = listBackupFiles();
+  const backupSize = (bytes: number) =>
+    bytes >= 1024 * 1024
+      ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
   return (
     <div className="space-y-6">
@@ -59,21 +73,22 @@ export default async function AdminInstancePage() {
                   : t("settings.disabled"),
               })}
             </p>
-            <form action={setRegistration}>
+            <ActionForm
+              action={setRegistration}
+              buttonLabel={
+                registrationEnabled
+                  ? t("settings.disableReg")
+                  : t("settings.enableReg")
+              }
+              pendingLabel={t("settings.saving")}
+              buttonClassName="rounded-lg border border-border px-4 py-2 text-sm transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-50"
+            >
               <input
                 type="hidden"
                 name="enabled"
                 value={registrationEnabled ? "false" : "true"}
               />
-              <button
-                type="submit"
-                className="rounded-lg border border-border px-4 py-2 text-sm transition-colors hover:border-accent/40 hover:text-accent"
-              >
-                {registrationEnabled
-                  ? t("settings.disableReg")
-                  : t("settings.enableReg")}
-              </button>
-            </form>
+            </ActionForm>
           </div>
         </Card>
 
@@ -82,9 +97,12 @@ export default async function AdminInstancePage() {
             title={t("admin.thresholdTitle")}
             subtitle={t("admin.thresholdSubtitle")}
           />
-          <form
+          <ActionForm
             action={setMinListenRatio}
             className="flex flex-wrap items-end gap-3"
+            buttonLabel={t("admin.thresholdSave")}
+            pendingLabel={t("admin.thresholdSaving")}
+            buttonClassName="rounded-lg border border-border px-4 py-2 text-sm transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-50"
           >
             <label className="flex flex-col gap-1 text-xs text-muted">
               {t("admin.thresholdLabel")}
@@ -101,13 +119,7 @@ export default async function AdminInstancePage() {
                 <span>%</span>
               </span>
             </label>
-            <button
-              type="submit"
-              className="rounded-lg border border-border px-4 py-2 text-sm transition-colors hover:border-accent/40 hover:text-accent"
-            >
-              {t("admin.thresholdSave")}
-            </button>
-          </form>
+          </ActionForm>
         </Card>
       </div>
 
@@ -117,6 +129,18 @@ export default async function AdminInstancePage() {
           subtitle={t("admin.webhookSubtitle")}
         />
         <WebhookForm url={webhook.url} secret={webhook.secret} />
+      </Card>
+
+      <Card>
+        <SectionTitle
+          title={t("admin.smtpTitle")}
+          subtitle={t("admin.smtpSubtitle")}
+        />
+        <SmtpForm
+          settings={smtpFormSettings}
+          hasPassword={Boolean(smtpPassword)}
+          forcedOff={smtpForcedOff}
+        />
       </Card>
 
       <Card>
@@ -191,6 +215,35 @@ export default async function AdminInstancePage() {
               {t("settings.exportDb")}
             </a>
             <p className="mt-1 text-xs text-muted">{t("admin.exportDbHint")}</p>
+          </div>
+          <div className="border-t border-border pt-4">
+            <h3 className="mb-3 text-sm font-medium">{t("status.backups")}</h3>
+            {backups.length === 0 ? (
+              <p className="text-sm text-muted">{t("admin.backupEmpty")}</p>
+            ) : (
+              <ul className="divide-y divide-border text-sm">
+                {backups.map((backup) => (
+                  <li
+                    key={backup.name}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
+                  >
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                      {backup.name}
+                    </span>
+                    <span className="text-xs text-muted">
+                      {backupSize(backup.size)} ·{" "}
+                      {formatDateTime(backup.modifiedAt, user.timezone, locale)}
+                    </span>
+                    <a
+                      href={`/api/backup/${encodeURIComponent(backup.name)}`}
+                      className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-accent"
+                    >
+                      {t("admin.backupDownload")}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <div className="border-t border-border pt-4">
             <h3 className="mb-3 text-sm font-medium">

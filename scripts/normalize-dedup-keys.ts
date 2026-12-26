@@ -11,7 +11,12 @@
  * Idempotent : relancer le script ne fait plus rien.
  */
 import "dotenv/config";
+import { clearCache } from "../src/lib/cache";
 import { prisma } from "../src/lib/db";
+import {
+  dropAllStats,
+  refreshAllUserStats,
+} from "../src/lib/stats/daily-store";
 
 async function main() {
   // 1) Doublons « même seconde » : on garde la ligne créée en premier.
@@ -33,6 +38,17 @@ async function main() {
     SET "dedupKey" = regexp_replace("dedupKey", '\\.\\d{3}Z$', 'Z')
     WHERE "dedupKey" <> regexp_replace("dedupKey", '\\.\\d{3}Z$', 'Z')
   `;
+  if (deleted > 0) {
+    console.log("Reconstruction des agrégats après suppression de doublons…");
+    try {
+      await refreshAllUserStats();
+    } catch (error) {
+      await dropAllStats().catch(() => undefined);
+      throw error;
+    } finally {
+      clearCache();
+    }
+  }
   console.log(
     `${deleted} doublon(s) supprimé(s), ${normalized} clé(s) normalisée(s).`,
   );

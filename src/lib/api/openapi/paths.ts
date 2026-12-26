@@ -161,15 +161,15 @@ export function buildPaths(): Record<string, unknown> {
         tags: ["Administration"],
         summary: "Sauvegarder la base PostgreSQL",
         description:
-          "Crée un dump `pg_dump` de la base complète. Réservé aux administrateurs.",
+          "Crée une sauvegarde `pg_dump` dans le dossier de sauvegardes. Réservé aux administrateurs.",
         operationId: "createBackup",
         security: [{ syncToken: [] }, { session: [] }],
         responses: {
           "200": {
-            description: "Dump PostgreSQL.",
+            description: "Sauvegarde créée.",
             content: {
-              "application/octet-stream": {
-                schema: { type: "string", format: "binary" },
+              "application/json": {
+                schema: { type: "object", additionalProperties: true },
               },
             },
           },

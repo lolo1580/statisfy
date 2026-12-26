@@ -10,6 +10,12 @@ export type CurrentUser = {
   email: string;
   name: string;
   timezone: string;
+  locale: string;
+  emailVerifiedAt: Date | null;
+  emailNotifications: boolean;
+  dashboardConfig: string | null;
+  historyConfig: string | null;
+  themeConfig: string | null;
   isAdmin: boolean;
 };
 
@@ -28,6 +34,12 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser> => {
       email: true,
       name: true,
       timezone: true,
+      locale: true,
+      emailVerifiedAt: true,
+      emailNotifications: true,
+      dashboardConfig: true,
+      historyConfig: true,
+      themeConfig: true,
       isAdmin: true,
     },
   });
@@ -46,6 +58,12 @@ export async function getOptionalUser(): Promise<CurrentUser | null> {
       email: true,
       name: true,
       timezone: true,
+      locale: true,
+      emailVerifiedAt: true,
+      emailNotifications: true,
+      dashboardConfig: true,
+      historyConfig: true,
+      themeConfig: true,
       isAdmin: true,
     },
   });

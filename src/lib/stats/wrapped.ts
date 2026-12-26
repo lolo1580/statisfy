@@ -3,7 +3,13 @@ import "server-only";
 import { prisma } from "../db";
 import { hourOf } from "../format";
 import { getTimeBuckets } from "./timeline";
-import { bucketDate, buildWhere, parseGenres, type StatsRange } from "./shared";
+import {
+  bucketDate,
+  buildWhere,
+  DAY_MS,
+  parseGenres,
+  type StatsRange,
+} from "./shared";
 import type { TopArtist } from "./rankings";
 
 // --- Récapitulatif (« Wrapped ») --------------------------------------------
@@ -32,6 +38,43 @@ export async function getWrappedExtras(
   const daily = new Map<string, TimelineBucket>();
   const monthly = new Map<string, TimelineBucket>();
   const hours = new Array<number>(24).fill(0);
+  const activeDayKeys = new Set<string>();
+
+  // Les périodes Wrapped sont exprimées en UTC : on préremplit tous les jours
+  // et mois, y compris ceux sans écoute, pour que les graphiques conservent
+  // une échelle temporelle correcte.
+  if (range.from && range.to && range.to.getTime() > range.from.getTime()) {
+    const first = range.from;
+    // Ne pas préremplir les jours/mois futurs d'une période en cours.
+    const lastMs = Math.min(range.to.getTime() - 1, Date.now());
+    if (lastMs >= first.getTime()) {
+      const last = new Date(lastMs);
+
+      const firstDay = Date.UTC(
+        first.getUTCFullYear(),
+        first.getUTCMonth(),
+        first.getUTCDate(),
+      );
+      const lastDay = Date.UTC(
+        last.getUTCFullYear(),
+        last.getUTCMonth(),
+        last.getUTCDate(),
+      );
+      for (let at = firstDay; at <= lastDay; at += DAY_MS) {
+        const key = new Date(at).toISOString().slice(0, 10);
+        daily.set(key, { key, msPlayed: 0, plays: 0 });
+      }
+
+      let at = Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 1);
+      const lastMonth = Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), 1);
+      while (at <= lastMonth) {
+        const key = new Date(at).toISOString().slice(0, 7);
+        monthly.set(key, { key, msPlayed: 0, plays: 0 });
+        const date = new Date(at);
+        at = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
+      }
+    }
+  }
 
   for (const bucket of hourBuckets) {
     const date = bucketDate(bucket.bucket);
@@ -49,6 +92,7 @@ export async function getWrappedExtras(
     day.msPlayed += bucket.msPlayed;
     day.plays += bucket.plays;
     daily.set(dayKeyValue, day);
+    if (bucket.plays > 0) activeDayKeys.add(dayKeyValue);
 
     const month = monthly.get(monthKey) ?? {
       key: monthKey,
@@ -69,9 +113,12 @@ export async function getWrappedExtras(
     a.key.localeCompare(b.key),
   );
 
+  const activeDays = dailyArr.filter((day) => activeDayKeys.has(day.key));
   const busiestDay =
-    dailyArr.length > 0
-      ? dailyArr.reduce((max, cur) => (cur.msPlayed > max.msPlayed ? cur : max))
+    activeDays.length > 0
+      ? activeDays.reduce((max, cur) =>
+          cur.msPlayed > max.msPlayed ? cur : max,
+        )
       : null;
 
   let busiestHour: { hour: number; plays: number } | null = null;
@@ -86,7 +133,7 @@ export async function getWrappedExtras(
     daily: dailyArr,
     busiestDay,
     busiestHour,
-    activeDays: dailyArr.length,
+    activeDays: activeDays.length,
   };
 }
 

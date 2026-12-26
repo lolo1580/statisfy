@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useI18n } from "@/components/i18n-provider";
-import { isActivePath } from "@/lib/nav";
 
 const LINKS = [
   { href: "/settings", key: "settings.nav.account" },
   { href: "/settings/sources", key: "settings.nav.sources" },
   { href: "/settings/import", key: "settings.nav.import" },
   { href: "/settings/activity", key: "settings.nav.activity" },
+  { href: "/settings/studio", key: "settings.nav.studio" },
   { href: "/settings/data", key: "settings.nav.data" },
 ] as const;
 
@@ -24,7 +24,7 @@ export function SettingsNav() {
       className="flex flex-wrap gap-1 border-b border-border pb-3"
     >
       {LINKS.map((link) => {
-        const active = isActivePath(pathname, link.href);
+        const active = pathname === link.href;
         return (
           <Link
             key={link.href}

@@ -42,7 +42,8 @@ export function ConnectionsList({
         ? t("source.import")
         : value;
 
-  const deleteSource = (id: string) => {
+  const deleteSource = (id: string, name: string) => {
+    if (!window.confirm(t("settings.confirmDeleteSource", { name }))) return;
     remove(id, async () => {
       const formData = new FormData();
       formData.set("connectionId", id);
@@ -75,7 +76,7 @@ export function ConnectionsList({
                 </span>
                 <Badge tone="violet">{sourceLabel(connection.type)}</Badge>
                 {connection.status === "error" ? (
-                  <Badge tone="danger">{connection.status}</Badge>
+                  <Badge tone="danger">{t("status.connectionError")}</Badge>
                 ) : null}
               </div>
               <p className="mt-0.5 text-xs text-muted">
@@ -105,7 +106,9 @@ export function ConnectionsList({
               <SyncButton connectionId={connection.id} />
               <button
                 type="button"
-                onClick={() => deleteSource(connection.id)}
+                onClick={() =>
+                  deleteSource(connection.id, connection.displayName)
+                }
                 disabled={pending}
                 className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-danger/40 hover:text-danger disabled:opacity-50"
               >

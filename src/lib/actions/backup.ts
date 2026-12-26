@@ -7,6 +7,7 @@ import path from "node:path";
 import { getAdminUser } from "../auth/dal";
 import { restoreDatabase, runBackup } from "../backup";
 import { logEvent, errorMessage } from "../log";
+import { notifyAdminsFailure } from "../email/service";
 import { getI18n } from "@/i18n/server";
 
 export type RestoreState =
@@ -54,6 +55,9 @@ export async function restoreBackup(
       userId: admin.id,
       meta: { error: errorMessage(error) },
     });
+    await notifyAdminsFailure("backup", errorMessage(error)).catch(
+      () => undefined,
+    );
     return { error: t("err.restoreFailed") };
   } finally {
     fs.rmSync(tmp, { force: true });

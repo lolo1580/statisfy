@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getOptionalAdmin } from "@/lib/auth/dal";
 import { hasValidSyncToken } from "@/lib/auth/sync-token";
 import { runBackup } from "@/lib/backup";
+import { notifyAdminsFailure } from "@/lib/email/service";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,11 @@ async function handle(request: NextRequest) {
   try {
     const result = await runBackup();
     return NextResponse.json({ ok: true, ...result });
-  } catch {
+  } catch (error) {
+    await notifyAdminsFailure(
+      "backup",
+      error instanceof Error ? error.message : "Backup failed",
+    ).catch(() => undefined);
     // On ne renvoie pas le message brut (chemins internes, etc.).
     return NextResponse.json(
       { ok: false, error: "Backup failed" },

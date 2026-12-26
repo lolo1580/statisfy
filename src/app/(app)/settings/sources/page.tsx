@@ -48,30 +48,42 @@ export default async function SettingsSourcesPage() {
         {!spotify.configured ? (
           <div className="space-y-2 text-sm text-muted">
             <p>
-              {t("settings.spotifyNotConfigured")}{" "}
-              <a
-                href="https://developer.spotify.com/dashboard"
-                className="text-accent hover:underline"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Spotify
-              </a>
+              {user.isAdmin
+                ? t("settings.spotifyNotConfigured")
+                : t("settings.spotifyUnavailable")}{" "}
+              {user.isAdmin ? (
+                <a
+                  href="https://developer.spotify.com/dashboard"
+                  className="text-accent hover:underline"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Spotify
+                </a>
+              ) : null}
             </p>
-            <p className="text-xs">
-              {t("settings.redirectUri")}{" "}
-              <code>
-                {process.env.SPOTIFY_REDIRECT_URI ??
-                  "http://127.0.0.1:3000/oauth/spotify/callback"}
-              </code>
-            </p>
+            {user.isAdmin ? (
+              <p className="text-xs">
+                {t("settings.redirectUri")}{" "}
+                <code>
+                  {process.env.SPOTIFY_REDIRECT_URI ??
+                    "http://127.0.0.1:3000/oauth/spotify/callback"}
+                </code>
+              </p>
+            ) : null}
           </div>
         ) : canConnectSpotifyUi ? (
           <a
             href="/api/sources/spotify/start"
-            className="inline-block rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90"
+            className={
+              hasSpotifyConnection
+                ? "inline-block rounded-lg border border-border px-4 py-2 text-sm text-muted transition-colors hover:border-accent/40 hover:text-accent"
+                : "inline-block rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90"
+            }
           >
-            {t("settings.connectSpotifyCta")}
+            {hasSpotifyConnection
+              ? t("settings.reconnectSpotifyCta")
+              : t("settings.connectSpotifyCta")}
           </a>
         ) : spotifyAccess.status === "pending" ? (
           <div className="space-y-3">

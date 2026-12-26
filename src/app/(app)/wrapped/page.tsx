@@ -1,5 +1,5 @@
 import { getCurrentUser } from "@/lib/auth/dal";
-import { getPlayingYears } from "@/lib/stats";
+import { getPlayingYears } from "@/lib/stats/cached";
 import {
   formatPeriodLabel,
   monthNames,
@@ -20,12 +20,15 @@ export default async function WrappedPage({
   const user = await getCurrentUser();
   const { locale, t } = await getI18n();
   const sp = await searchParams;
+  const years = await getPlayingYears(user.id);
   const period = parseWrappedPeriod(
-    typeof sp.year === "string" ? sp.year : undefined,
+    typeof sp.year === "string"
+      ? sp.year
+      : years[0]
+        ? String(years[0])
+        : undefined,
     typeof sp.month === "string" ? sp.month : undefined,
   );
-
-  const years = await getPlayingYears(user.id);
   const monthsLong = monthNames(locale);
   const periodLabel = formatPeriodLabel(period, locale, t("recap.yearLabel"));
   const imageQuery = `year=${period.year}${period.month ? `&month=${period.month}` : ""}`;
@@ -80,6 +83,12 @@ export default async function WrappedPage({
             periodKey={period.key}
             periodLabel={periodLabel}
           />
+          <a
+            href="/settings/data?section=sharing"
+            className="rounded-lg border border-border px-4 py-1.5 text-sm text-muted transition-colors hover:border-accent/40 hover:text-accent"
+          >
+            {t("recap.shareSettings")}
+          </a>
         </div>
       </div>
 

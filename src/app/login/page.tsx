@@ -16,6 +16,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (await readSession()) redirect("/dashboard");
   const params = await searchParams;
   const accountDeleted = params.deleted === "1";
+  const inviteExpired = params.invite === "expired";
+  const emailVerified = params.verified === "1";
+  const passwordReset = params.reset === "1";
   const canRegister = await registrationAllowed();
   const { locale, t } = await getI18n();
   const themeCookie = (await cookies()).get(THEME_COOKIE)?.value;
@@ -40,7 +43,31 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             {t("auth.accountDeleted")}
           </p>
         ) : null}
+        {inviteExpired ? (
+          <p
+            role="alert"
+            className="mb-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
+          >
+            {t("auth.inviteExpired")}
+          </p>
+        ) : null}
+        {emailVerified || passwordReset ? (
+          <p
+            role="status"
+            className="mb-4 rounded-lg border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent"
+          >
+            {t(emailVerified ? "auth.emailVerified" : "auth.passwordResetDone")}
+          </p>
+        ) : null}
         <LoginForm />
+        <p className="mt-3 text-center text-xs">
+          <Link
+            href="/forgot-password"
+            className="text-muted transition-colors hover:text-accent"
+          >
+            {t("auth.forgotLink")}
+          </Link>
+        </p>
       </div>
       {canRegister ? (
         <p className="mt-4 text-center text-sm text-muted">

@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "128mb",
     },
-    // Mise à niveau de sécurité Next.js suivie par l'agent (16.4.0 → 16.4.2).
+    // Mise à niveau de sécurité Next.js suivie par l'agent (16.4.2 → 16.5.0).
     agentUpgrade: "security",
   },
   turbopack: {

@@ -32,6 +32,11 @@
   --danger: light-dark(#b91c1c, #f87171);
   --violet: #8b7cf6;
   --violet: light-dark(#6d5ce7, #8b7cf6);
+  /* Couleurs des séries de graphiques ; surchargées par le thème automatique. */
+  --chart-1: var(--accent);
+  --chart-2: var(--violet);
+  --chart-3: #f4b860;
+  --chart-4: #7dd3fc;
 }
 
 /* Mode « système » : on suit la préférence de l'OS. */
@@ -101,13 +106,13 @@ body::before {
   background-image:
     radial-gradient(
       1200px 600px at 100% -10%,
-      rgba(139, 124, 246, 0.12),
-      rgba(139, 124, 246, 0)
+      color-mix(in srgb, var(--chart-2) 12%, transparent),
+      color-mix(in srgb, var(--chart-2) 0%, transparent)
     ),
     radial-gradient(
       900px 500px at -10% 0%,
-      rgba(25, 209, 138, 0.1),
-      rgba(25, 209, 138, 0)
+      color-mix(in srgb, var(--accent) 10%, transparent),
+      color-mix(in srgb, var(--accent) 0%, transparent)
     );
 }
 

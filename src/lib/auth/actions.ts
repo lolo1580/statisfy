@@ -10,6 +10,8 @@ import { registrationAllowed } from "../settings";
 import { findUsableInvitation } from "../invitations";
 import { logEvent } from "../log";
 import { getI18n } from "@/i18n/server";
+import { getSmtpSettings, isSmtpConfigured } from "../email/config";
+import { sendVerificationEmail } from "../email/service";
 
 export type AuthState =
   | {
@@ -45,7 +47,7 @@ export async function register(
   _state: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
-  const { t } = await getI18n();
+  const { locale, t } = await getI18n();
 
   // Anti-abus : limite la création de comptes par IP — ou, si l'IP n'est pas
   // déterminable, par email (jamais par une clé constante, qui bloquerait tout
@@ -91,6 +93,28 @@ export async function register(
   }
 
   const { name, email, password } = parsed.data;
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
+  if (password !== confirmPassword) {
+    return {
+      fieldErrors: {
+        confirmPassword: [t("validation.passwordMatch")],
+      },
+      values,
+    };
+  }
+
+  // Le navigateur fournit son fuseau via un champ caché. On valide côté serveur
+  // pour ne jamais stocker une valeur arbitraire.
+  const requestedTimeZone = String(formData.get("timezone") ?? "").trim();
+  let timezone = "UTC";
+  if (requestedTimeZone) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: requestedTimeZone });
+      timezone = requestedTimeZone;
+    } catch {
+      // Fuseau invalide : on garde UTC.
+    }
+  }
 
   // Invitation éventuelle (lien `/register?invite=…`).
   const inviteToken = String(formData.get("invite") ?? "").trim();
@@ -120,6 +144,7 @@ export async function register(
   }
 
   const passwordHash = await hashPassword(password);
+  const smtpConfigured = isSmtpConfigured(await getSmtpSettings());
 
   // Création du compte + consommation de l'invitation dans une même
   // transaction : une invitation ne peut pas servir à deux inscriptions
@@ -132,7 +157,15 @@ export async function register(
       async (tx) => {
         const count = await tx.user.count();
         const created = await tx.user.create({
-          data: { name, email, passwordHash, isAdmin: count === 0 },
+          data: {
+            name,
+            email,
+            passwordHash,
+            timezone,
+            locale,
+            emailVerifiedAt: smtpConfigured ? null : new Date(),
+            isAdmin: count === 0,
+          },
         });
         if (invitation) {
           const claimed = await tx.invitation.updateMany({
@@ -156,6 +189,23 @@ export async function register(
   }
 
   await createSession(user.id);
+  if (smtpConfigured) {
+    const verification = await sendVerificationEmail({
+      id: user.id,
+      email,
+      name,
+      locale,
+    });
+    if (!verification.ok) {
+      await logEvent({
+        level: "warn",
+        source: "auth",
+        message: "Échec d'envoi de la vérification d'e-mail",
+        userId: user.id,
+        meta: { error: verification.error },
+      });
+    }
+  }
   await logEvent({
     level: "info",
     source: "auth",

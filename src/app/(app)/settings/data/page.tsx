@@ -15,6 +15,7 @@ import {
   updateProfileShareConfig,
 } from "@/lib/actions/sharing";
 import { disableStatsApi, enableStatsApi } from "@/lib/actions/stats-api";
+import { ActionForm } from "@/components/action-form";
 import { CopyField } from "@/components/admin-forms";
 import { ConfirmForm } from "@/components/confirm-form";
 import { DeleteAccountForm } from "@/components/delete-account-form";
@@ -91,14 +92,13 @@ export default async function SettingsDataPage({
                   label={t("settings.qrCode")}
                 />
                 <div className="flex flex-wrap gap-2">
-                  <form action={enableWrappedShare}>
-                    <button
-                      type="submit"
-                      className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-accent"
-                    >
-                      {t("settings.shareRegenerate")}
-                    </button>
-                  </form>
+                  <ActionForm
+                    action={enableWrappedShare}
+                    buttonLabel={t("settings.shareRegenerate")}
+                    pendingLabel={t("settings.saving")}
+                    buttonClassName="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-50"
+                    confirmMessage={t("settings.confirmRegenerate")}
+                  />
                   <ConfirmForm
                     action={disableWrappedShare}
                     fields={{}}
@@ -112,14 +112,11 @@ export default async function SettingsDataPage({
             ) : (
               <div className="space-y-3">
                 <p className="text-sm text-muted">{t("settings.shareHint")}</p>
-                <form action={enableWrappedShare}>
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90"
-                  >
-                    {t("settings.shareEnable")}
-                  </button>
-                </form>
+                <ActionForm
+                  action={enableWrappedShare}
+                  buttonLabel={t("settings.shareEnable")}
+                  pendingLabel={t("settings.creating")}
+                />
               </div>
             )}
           </Card>
@@ -142,7 +139,13 @@ export default async function SettingsDataPage({
                 <p className="text-xs text-muted">
                   {t("settings.profileShareHint")}
                 </p>
-                <form action={updateProfileShareConfig} className="space-y-2">
+                <ActionForm
+                  action={updateProfileShareConfig}
+                  className="space-y-2"
+                  buttonLabel={t("settings.profileShareSave")}
+                  pendingLabel={t("settings.saving")}
+                  buttonClassName="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-50"
+                >
                   <div className="flex flex-wrap gap-4 text-sm">
                     {(
                       [
@@ -162,22 +165,15 @@ export default async function SettingsDataPage({
                       </label>
                     ))}
                   </div>
-                  <button
-                    type="submit"
-                    className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-accent"
-                  >
-                    {t("settings.profileShareSave")}
-                  </button>
-                </form>
+                </ActionForm>
                 <div className="flex flex-wrap gap-2">
-                  <form action={enableProfileShare}>
-                    <button
-                      type="submit"
-                      className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-accent"
-                    >
-                      {t("settings.shareRegenerate")}
-                    </button>
-                  </form>
+                  <ActionForm
+                    action={enableProfileShare}
+                    buttonLabel={t("settings.shareRegenerate")}
+                    pendingLabel={t("settings.saving")}
+                    buttonClassName="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-50"
+                    confirmMessage={t("settings.confirmRegenerate")}
+                  />
                   <ConfirmForm
                     action={disableProfileShare}
                     fields={{}}
@@ -193,14 +189,11 @@ export default async function SettingsDataPage({
                 <p className="text-sm text-muted">
                   {t("settings.profileShareHintOff")}
                 </p>
-                <form action={enableProfileShare}>
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90"
-                  >
-                    {t("settings.shareEnable")}
-                  </button>
-                </form>
+                <ActionForm
+                  action={enableProfileShare}
+                  buttonLabel={t("settings.shareEnable")}
+                  pendingLabel={t("settings.creating")}
+                />
               </div>
             )}
           </Card>
@@ -227,14 +220,13 @@ export default async function SettingsDataPage({
                 {t("settings.apiHintActive")}
               </p>
               <div className="flex flex-wrap gap-2">
-                <form action={enableStatsApi}>
-                  <button
-                    type="submit"
-                    className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-accent"
-                  >
-                    {t("settings.apiRegenerate")}
-                  </button>
-                </form>
+                <ActionForm
+                  action={enableStatsApi}
+                  buttonLabel={t("settings.apiRegenerate")}
+                  pendingLabel={t("settings.saving")}
+                  buttonClassName="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-50"
+                  confirmMessage={t("settings.confirmRegenerateToken")}
+                />
                 <ConfirmForm
                   action={disableStatsApi}
                   fields={{}}
@@ -255,14 +247,11 @@ export default async function SettingsDataPage({
             <div className="space-y-3">
               <p className="text-sm text-muted">{t("settings.apiHint")}</p>
               <div className="flex flex-wrap gap-2">
-                <form action={enableStatsApi}>
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90"
-                  >
-                    {t("settings.apiEnable")}
-                  </button>
-                </form>
+                <ActionForm
+                  action={enableStatsApi}
+                  buttonLabel={t("settings.apiEnable")}
+                  pendingLabel={t("settings.creating")}
+                />
                 <a
                   href="/api-docs"
                   className="rounded-lg border border-border px-4 py-2 text-sm text-muted transition-colors hover:border-accent/40 hover:text-accent"

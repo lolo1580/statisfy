@@ -22,6 +22,45 @@ function keepCount(): number {
 
 export type BackupResult = { file: string; kept: number; directory: string };
 
+export type BackupFile = { name: string; size: number; modifiedAt: Date };
+
+/** Chemin sûr d'une sauvegarde (nom plat uniquement). */
+export function backupFilePath(name: string): string | null {
+  if (
+    path.basename(name) !== name ||
+    !/^statisfy-[A-Za-z0-9._-]+\.dump$/.test(name)
+  ) {
+    return null;
+  }
+  return path.join(/*turbopackIgnore: true*/ backupDirectory(), name);
+}
+
+/** Liste des sauvegardes avec taille et date, les plus récentes d'abord. */
+export function listBackupFiles(): BackupFile[] {
+  const dir = backupDirectory();
+  try {
+    return fs
+      .readdirSync(/*turbopackIgnore: true*/ dir)
+      .filter((name) => /^statisfy-[A-Za-z0-9._-]+\.dump$/.test(name))
+      .flatMap((name) => {
+        try {
+          const stat = fs.statSync(
+            /*turbopackIgnore: true*/ path.join(
+              /*turbopackIgnore: true*/ dir,
+              name,
+            ),
+          );
+          return [{ name, size: stat.size, modifiedAt: stat.mtime }];
+        } catch {
+          return [];
+        }
+      })
+      .sort((a, b) => b.name.localeCompare(a.name));
+  } catch {
+    return [];
+  }
+}
+
 export type Snapshot = { file: string; dispose: () => void };
 
 /**
