@@ -1,7 +1,7 @@
 import "server-only";
 
 import { headers } from "next/headers";
-import { pickClientIp } from "../client-ip";
+import { pickClientIp, trustProxyHeaders } from "../client-ip";
 
 /**
  * Limiteur de débit côté requête : ré-exporte le store testable et fournit
@@ -19,11 +19,12 @@ export { resetTokens, takeToken } from "../rate-limit-store";
  * clients**, transformant une limite par IP en blocage global (DoS).
  */
 export async function clientIp(): Promise<string | null> {
-  if (process.env.TRUST_PROXY_HEADERS === "false") return null;
+  if (!trustProxyHeaders()) return null;
   const headerList = await headers();
   const ip = pickClientIp(
     headerList.get("x-forwarded-for"),
     headerList.get("x-real-ip"),
+    true,
   );
   return ip === "local" ? null : ip;
 }

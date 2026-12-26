@@ -7,10 +7,19 @@
  * Suffisant pour une instance auto-hébergée mono-processus : les compteurs
  * sont locaux et réinitialisés au redémarrage.
  */
+import { createHash } from "node:crypto";
+
 type Bucket = { count: number; resetAt: number };
 
 const buckets = new Map<string, Bucket>();
 const MAX_BUCKETS = 5_000;
+const MAX_KEY_LENGTH = 256;
+
+/** Borne la taille des clés stockées (les clés longues sont hachées). */
+function normalizeKey(key: string): string {
+  if (key.length <= MAX_KEY_LENGTH) return key;
+  return `h:${createHash("sha256").update(key).digest("hex")}`;
+}
 
 /**
  * Retire les seaux expirés. On n'évince **jamais** un seau encore actif : sinon
@@ -30,24 +39,30 @@ export function takeToken(
   windowMs: number,
 ): boolean {
   const now = Date.now();
-  const bucket = buckets.get(key);
+  const bucketKey = normalizeKey(key);
+  const bucket = buckets.get(bucketKey);
   if (bucket && bucket.resetAt > now) {
     bucket.count += 1;
     return bucket.count <= limit;
   }
   evictExpired(now);
   if (buckets.size >= MAX_BUCKETS) {
-    // Capacité atteinte : on n'enregistre aucun nouveau seau (et on n'en évince
-    // aucun) pour rester borné en mémoire sans ouvrir de contournement.
-    return true;
+    // Capacité atteinte : fail-closed. Accepter sans enregistrer permettrait
+    // un contournement total du rate limiting sous flood de clés.
+    return false;
   }
-  buckets.set(key, { count: 1, resetAt: now + windowMs });
+  buckets.set(bucketKey, { count: 1, resetAt: now + windowMs });
   return true;
 }
 
 /** Réinitialise le compteur d'une clé (ex. après une connexion réussie). */
 export function resetTokens(key: string): void {
-  buckets.delete(key);
+  buckets.delete(normalizeKey(key));
+}
+
+/** Vide tous les seaux (tests / arrêt propre). */
+export function resetAllTokens(): void {
+  buckets.clear();
 }
 
 /** Nombre total de seaux suivis (utile aux tests / au diagnostic). */

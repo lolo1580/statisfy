@@ -55,7 +55,8 @@ export async function register(
   const ip = await clientIp();
   const emailForLimit = String(formData.get("email") ?? "")
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .slice(0, 254);
   const registerKey = ip
     ? `register-ip:${ip}`
     : `register-email:${emailForLimit || "unknown"}`;
@@ -224,16 +225,21 @@ export async function login(
   const { t } = await getI18n();
   const email = String(formData.get("email") ?? "")
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .slice(0, 254);
   const password = String(formData.get("password") ?? "");
 
-  // Anti force-brute : limite par couple (IP, email) et par IP si elle est
-  // connue (sinon on ne crée pas de seau global partagé).
+  // Anti force-brute : limite par couple (IP, email), par email (indépendant
+  // de l'IP, couvre un X-Forwarded-For forgé) et par IP si elle est connue.
   const ip = await clientIp();
+  const emailKey = `login-email:${email}`;
   const userKey = `login:${ip ?? "-"}|${email}`;
+  const emailAllowed = email
+    ? takeToken(emailKey, 10, 15 * 60 * 1000)
+    : true;
   const userAllowed = takeToken(userKey, 10, 15 * 60 * 1000);
   const ipAllowed = ip ? takeToken(`login-ip:${ip}`, 30, 15 * 60 * 1000) : true;
-  if (!userAllowed || !ipAllowed) {
+  if (!emailAllowed || !userAllowed || !ipAllowed) {
     return {
       error: t("autherr.rateLimited", { minutes: 15 }),
       values: { email },
@@ -261,6 +267,7 @@ export async function login(
   }
 
   resetTokens(userKey);
+  if (email) resetTokens(emailKey);
   if (ip) resetTokens(`login-ip:${ip}`);
   await createSession(user.id);
   await logEvent({

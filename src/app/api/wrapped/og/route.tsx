@@ -8,7 +8,7 @@ import { formatPeriodLabel, parseWrappedPeriod } from "@/lib/period";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { getDictionary, translate } from "@/i18n";
 import { takeToken } from "@/lib/rate-limit-store";
-import { pickClientIp } from "@/lib/client-ip";
+import { pickClientIp, trustProxyHeaders } from "@/lib/client-ip";
 import { appName } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -44,21 +44,26 @@ function Stat({ value, label }: { value: string; label: string }) {
  * Aucune image distante n'est chargée (rendu purement textuel et rapide).
  */
 export async function GET(request: NextRequest) {
+  const params = new URL(request.url).searchParams;
+  const token = params.get("token") ?? "";
+  if (!token) return new Response("Not found", { status: 404 });
+
   const ip = pickClientIp(
     request.headers.get("x-forwarded-for"),
     request.headers.get("x-real-ip"),
+    trustProxyHeaders(),
   );
-  // Sans IP fiable, on ne crée pas de seau commun « local » : cela bloquerait
-  // toutes les images OG de l'instance derrière une limite globale.
-  if (ip !== "local" && !takeToken(`wrapped-og:${ip}`, 120, 60_000)) {
+  // Limite toujours appliquée : par IP si elle est fiable, sinon par jeton de
+  // partage (capability) pour éviter un seau « local » partagé par tous.
+  const limitKey =
+    ip !== "local" ? `wrapped-og:${ip}` : `wrapped-og-token:${token}`;
+  if (!takeToken(limitKey, 120, 60_000)) {
     return new Response("Too many requests", {
       status: 429,
       headers: { "Retry-After": "60" },
     });
   }
 
-  const params = new URL(request.url).searchParams;
-  const token = params.get("token") ?? "";
   const userId = await getSharedUserId(token);
   if (!userId) return new Response("Not found", { status: 404 });
 

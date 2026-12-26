@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getRumConfig, recordRumForward } from "@/lib/rum";
 import { appUrl } from "@/lib/env";
-import { pickClientIp } from "@/lib/client-ip";
+import { pickClientIp, trustProxyHeaders } from "@/lib/client-ip";
 import { readBodyLimited } from "@/lib/http-body";
 import { takeToken } from "@/lib/rate-limit-store";
 
@@ -64,11 +64,13 @@ export async function POST(request: NextRequest) {
   const rawIp = pickClientIp(
     request.headers.get("x-forwarded-for"),
     request.headers.get("x-real-ip"),
+    trustProxyHeaders(),
   );
-  // Pas de seau partagé « local » : sans IP fiable, la limite par IP est
-  // simplement ignorée (les autres protections restent en place).
+  // Sans IP fiable (proxy non déclaré), on applique un plafond global plus
+  // large pour ne jamais laisser la route sans borne.
   const ip = rawIp === "local" ? null : rawIp;
-  if (ip && !takeToken(`rum-proxy:${ip}`, RATE_LIMIT, RATE_WINDOW_MS)) {
+  const limitKey = ip ? `rum-proxy:${ip}` : "rum-proxy:local";
+  if (!takeToken(limitKey, ip ? RATE_LIMIT : RATE_LIMIT * 10, RATE_WINDOW_MS)) {
     return new NextResponse(null, {
       status: 429,
       headers: { "Retry-After": "60", "Cache-Control": "no-store" },

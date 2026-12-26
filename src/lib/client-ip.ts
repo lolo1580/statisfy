@@ -15,9 +15,13 @@ export function normalizeIp(value: string | null | undefined): string | null {
   return null;
 }
 
-/** Indique si les en-têtes de proxy peuvent être considérés comme fiables. */
+/**
+ * Indique si les en-têtes de proxy peuvent être considérés comme fiables.
+ * Opt-in explicite : sans proxy configuré, un client direct pourrait sinon
+ * forger X-Forwarded-For pour contourner les limites par IP.
+ */
 export function trustProxyHeaders(): boolean {
-  return process.env.TRUST_PROXY_HEADERS !== "false";
+  return process.env.TRUST_PROXY_HEADERS === "true";
 }
 
 /**
