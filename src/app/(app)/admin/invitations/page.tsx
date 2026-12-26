@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/lib/auth/dal";
+import { requireAdmin } from "@/lib/auth/dal";
 import { InvitationsList } from "@/components/invitations-list";
 import { listInvitations } from "@/lib/invitations";
 import { isInvitationUsable } from "@/lib/invitation-rules";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 /** Création et suivi des liens d'invitation à l'inscription. */
 export default async function AdminInvitationsPage() {
-  const user = await getCurrentUser();
+  const user = await requireAdmin();
   const { t } = await getI18n();
 
   const invitations = await listInvitations();

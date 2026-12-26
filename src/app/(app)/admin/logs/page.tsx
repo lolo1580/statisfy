@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getCurrentUser } from "@/lib/auth/dal";
+import { requireAdmin } from "@/lib/auth/dal";
 import { prisma } from "@/lib/db";
 import { LOG_LEVELS, LOG_SOURCES } from "@/lib/log";
 import { logQueryString, logWhere, parseLogFilters } from "@/lib/logs-query";
@@ -31,7 +31,7 @@ function asString(value: string | string[] | undefined): string | undefined {
 export default async function AdminLogsPage({
   searchParams,
 }: PageProps<"/admin/logs">) {
-  const user = await getCurrentUser();
+  const user = await requireAdmin();
   const { locale, t } = await getI18n();
   const params = await searchParams;
 

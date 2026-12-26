@@ -81,6 +81,17 @@ export async function getAdminUser(): Promise<CurrentUser | null> {
 }
 
 /**
+ * Garde des pages d'administration : redirige un compte non administrateur.
+ * À appeler dans chaque page admin (le layout n'est pas une frontière de
+ * sécurité fiable en App Router).
+ */
+export async function requireAdmin(): Promise<CurrentUser> {
+  const user = await getAdminUser();
+  if (!user) redirect("/dashboard");
+  return user;
+}
+
+/**
  * Variante non redirigeante pour les Route Handlers : renvoie l'utilisateur
  * seulement s'il est connecté **et** administrateur (`null` sinon).
  */

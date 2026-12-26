@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/dal";
+import { requireAdmin } from "@/lib/auth/dal";
 import { prisma } from "@/lib/db";
 import { AdminNav } from "@/components/admin-nav";
 import { getI18n } from "@/i18n/server";
@@ -16,8 +15,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await getCurrentUser();
-  if (!user.isAdmin) redirect("/dashboard");
+  await requireAdmin();
 
   const { t } = await getI18n();
   const pendingRequests = await prisma.user.count({
