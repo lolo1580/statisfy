@@ -53,4 +53,14 @@ describe("spotify-access-rules", () => {
       ).toBe(false);
     }
   });
+
+  it("un refus prime sur une connexion résiduelle", () => {
+    expect(
+      isSpotifyAccessGranted({
+        isAdmin: false,
+        status: SPOTIFY_ACCESS_REJECTED,
+        hasConnection: true,
+      }),
+    ).toBe(false);
+  });
 });

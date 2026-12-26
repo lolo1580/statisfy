@@ -7,6 +7,7 @@ import { prisma } from "../db";
 import { encryptJson } from "../crypto";
 import { appUrl, cookieDomain } from "../env";
 import { logEvent, errorMessage } from "../log";
+import { canConnectSpotify } from "../spotify-access";
 import { exchangeSpotifyCode } from "./spotify";
 import { spotifyFetch } from "./spotify-http";
 import {
@@ -104,6 +105,18 @@ export async function handleSpotifyCallback(request: NextRequest) {
       userId: state.uid,
     });
     return back("?error=spotify_state");
+  }
+
+  // Revérifie l'autorisation au retour du flux : un accès révoqué ou refusé
+  // pendant les 15 min de validité du state ne doit pas recréer de connexion.
+  if (!(await canConnectSpotify(sessionUser))) {
+    await logEvent({
+      level: "warn",
+      source: "source",
+      message: "Retour OAuth Spotify refusé (accès non autorisé)",
+      userId: state.uid,
+    });
+    return back("?error=spotify_not_approved");
   }
 
   try {
