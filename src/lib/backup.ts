@@ -253,3 +253,16 @@ export async function restoreDatabase(dumpFile: string): Promise<void> {
     env,
   );
 }
+
+/**
+ * Restaure un dump après avoir créé une sauvegarde de sécurité de l'état
+ * courant. Bloquant : si la sauvegarde échoue, la base cible n'est pas
+ * modifiée et l'erreur est propagée.
+ */
+export async function restoreWithSafetyBackup(
+  dumpFile: string,
+): Promise<BackupResult> {
+  const backup = await runBackup();
+  await restoreDatabase(dumpFile);
+  return backup;
+}

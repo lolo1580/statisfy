@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getAdminUser } from "../auth/dal";
-import { restoreDatabase, runBackup } from "../backup";
+import { restoreWithSafetyBackup } from "../backup";
 import { logEvent, errorMessage } from "../log";
 import { notifyAdminsFailure } from "../email/service";
 import { getI18n } from "@/i18n/server";
@@ -16,7 +16,7 @@ export type RestoreState =
 /**
  * Restaure une sauvegarde PostgreSQL (`.dump`) : l'état actuel est remplacé.
  * Réservé aux administrateurs. Un dump de sécurité de l'état courant est créé
- * avant l'opération.
+ * avant l'opération ; s'il échoue, la restauration est abandonnée.
  */
 export async function restoreBackup(
   _state: RestoreState,
@@ -36,9 +36,8 @@ export async function restoreBackup(
     fs.writeFileSync(tmp, Buffer.from(await file.arrayBuffer()), {
       mode: 0o600,
     });
-    // Sauvegarde de sécurité de l'état actuel avant d'écraser (best-effort).
-    await runBackup().catch(() => undefined);
-    await restoreDatabase(tmp);
+    // Sauvegarde de sécurité bloquante : pas de restauration sans copie.
+    await restoreWithSafetyBackup(tmp);
     await logEvent({
       level: "warn",
       source: "backup",

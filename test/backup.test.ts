@@ -6,7 +6,11 @@ import path from "node:path";
 const { execFileMock } = vi.hoisted(() => ({ execFileMock: vi.fn() }));
 vi.mock("node:child_process", () => ({ execFile: execFileMock }));
 
-import { createTemporarySnapshot, restoreDatabase } from "@/lib/backup";
+import {
+  createTemporarySnapshot,
+  restoreDatabase,
+  restoreWithSafetyBackup,
+} from "@/lib/backup";
 
 type ExecCallback = (
   error: Error | null,
@@ -98,6 +102,61 @@ describe("backup — assainissement des erreurs pg", () => {
       expect(message).not.toContain("postgresql://");
     } finally {
       fs.rmSync(file, { force: true });
+    }
+  });
+});
+
+describe("restoreWithSafetyBackup", () => {
+  it("n'écrase pas la base si la sauvegarde préalable échoue", async () => {
+    const dump = path.join(os.tmpdir(), `statisfy-restore-${Date.now()}.dump`);
+    fs.writeFileSync(dump, "dump");
+    execFileMock.mockImplementation(
+      (
+        cmd: string,
+        args: readonly string[],
+        _opts: unknown,
+        cb: ExecCallback,
+      ) => {
+        if (cmd === "pg_dump") {
+          cb(new Error(`Command failed: pg_dump ${args.join(" ")}`), "", "boom");
+        } else {
+          cb(null, "", "");
+        }
+      },
+    );
+    try {
+      await expect(restoreWithSafetyBackup(dump)).rejects.toThrow(
+        /pg_dump a échoué/,
+      );
+      const called = execFileMock.mock.calls.map((call) => call[0]);
+      expect(called).not.toContain("pg_restore");
+    } finally {
+      fs.rmSync(dump, { force: true });
+    }
+  });
+
+  it("restaure après une sauvegarde réussie", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statisfy-backup-"));
+    const dump = path.join(os.tmpdir(), `statisfy-restore-${Date.now()}.dump`);
+    fs.writeFileSync(dump, "dump");
+    process.env.BACKUP_DIR = dir;
+    execFileMock.mockImplementation(
+      (
+        _cmd: string,
+        _args: readonly string[],
+        _opts: unknown,
+        cb: ExecCallback,
+      ) => cb(null, "", ""),
+    );
+    try {
+      const result = await restoreWithSafetyBackup(dump);
+      expect(result.file).toMatch(/^statisfy-.*\.dump$/);
+      const called = execFileMock.mock.calls.map((call) => call[0]);
+      expect(called).toEqual(["pg_dump", "pg_restore", "pg_restore"]);
+    } finally {
+      delete process.env.BACKUP_DIR;
+      fs.rmSync(dump, { force: true });
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
