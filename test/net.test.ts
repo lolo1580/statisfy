@@ -54,13 +54,26 @@ describe("isPrivateIp", () => {
 
 describe("isLinkLocalOrMetadataIp", () => {
   it("bloque métadonnées cloud, link-local et unspecified", () => {
-    for (const ip of ["169.254.169.254", "169.254.1.1", "0.0.0.0", "fe80::1", "::"]) {
+    for (const ip of [
+      "169.254.169.254",
+      "169.254.1.1",
+      "0.0.0.0",
+      "fe80::1",
+      "::",
+    ]) {
       expect(isLinkLocalOrMetadataIp(ip), ip).toBe(true);
     }
   });
 
   it("autorise LAN et loopback (services auto-hébergés admin)", () => {
-    for (const ip of ["192.168.1.10", "10.0.0.5", "172.16.0.2", "127.0.0.1", "::1", "8.8.8.8"]) {
+    for (const ip of [
+      "192.168.1.10",
+      "10.0.0.5",
+      "172.16.0.2",
+      "127.0.0.1",
+      "::1",
+      "8.8.8.8",
+    ]) {
       expect(isLinkLocalOrMetadataIp(ip), ip).toBe(false);
     }
   });

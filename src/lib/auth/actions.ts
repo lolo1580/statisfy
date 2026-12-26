@@ -234,9 +234,7 @@ export async function login(
   const ip = await clientIp();
   const emailKey = `login-email:${email}`;
   const userKey = `login:${ip ?? "-"}|${email}`;
-  const emailAllowed = email
-    ? takeToken(emailKey, 10, 15 * 60 * 1000)
-    : true;
+  const emailAllowed = email ? takeToken(emailKey, 10, 15 * 60 * 1000) : true;
   const userAllowed = takeToken(userKey, 10, 15 * 60 * 1000);
   const ipAllowed = ip ? takeToken(`login-ip:${ip}`, 30, 15 * 60 * 1000) : true;
   if (!emailAllowed || !userAllowed || !ipAllowed) {

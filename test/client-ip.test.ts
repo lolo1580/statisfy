@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  normalizeIp,
-  pickClientIp,
-  trustProxyHeaders,
-} from "@/lib/client-ip";
+import { normalizeIp, pickClientIp, trustProxyHeaders } from "@/lib/client-ip";
 
 afterEach(() => {
   delete process.env.TRUST_PROXY_HEADERS;
@@ -30,9 +26,7 @@ describe("normalizeIp", () => {
 
 describe("pickClientIp", () => {
   it("retient le dernier saut de X-Forwarded-For quand le proxy est fiable", () => {
-    expect(pickClientIp("203.0.113.1, 10.0.0.1", null, true)).toBe(
-      "10.0.0.1",
-    );
+    expect(pickClientIp("203.0.113.1, 10.0.0.1", null, true)).toBe("10.0.0.1");
   });
 
   it("ignore les sauts forgés non-IP en tête", () => {

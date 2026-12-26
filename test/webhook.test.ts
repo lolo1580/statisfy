@@ -4,7 +4,9 @@ const { settingsStore, getSettingMock, setSettingMock } = vi.hoisted(() => {
   const settingsStore = new Map<string, string>();
   return {
     settingsStore,
-    getSettingMock: vi.fn(async (key: string) => settingsStore.get(key) ?? null),
+    getSettingMock: vi.fn(
+      async (key: string) => settingsStore.get(key) ?? null,
+    ),
     setSettingMock: vi.fn(async (key: string, value: string) => {
       settingsStore.set(key, value);
     }),
@@ -175,9 +177,9 @@ describe("sendWebhook — redirections", () => {
 
   it("refuse une cible link-local/métadonnées sans appel réseau", async () => {
     settingsStore.set("webhook_url", "http://169.254.169.254/hook");
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(null, { status: 200 }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 200 }));
     await expect(
       sendWebhook("test", { title: "t", message: "m" }),
     ).resolves.toBe(false);
