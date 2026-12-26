@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { prisma } from "./db";
 import { decryptJson, encryptJson } from "./crypto";
 import { logEvent } from "./log";
-import { assertNotLinkLocalTarget } from "./net";
+import { postNotLinkLocalTarget } from "./net";
 import { getSetting, setSetting } from "./settings";
 
 /**
@@ -64,7 +64,7 @@ export async function getWebhookConfig(): Promise<WebhookConfig> {
       const decrypted = decryptJson<string>(secret);
       secret = typeof decrypted === "string" ? decrypted : "";
     } catch {
-      secret = "";
+      // Secret legacy en clair préfixé « v1. » : on conserve la valeur brute.
     }
   }
   return { url: url ?? "", secret };
@@ -173,21 +173,16 @@ export async function sendWebhook(
       data: input.data,
     };
 
-    const target = await assertNotLinkLocalTarget(config.url);
     const { body, headers } = buildWebhookRequest(
       config.url,
       payload,
       config.secret,
     );
-    const response = await fetch(target.toString(), {
-      method: "POST",
+    // Requête épinglée sur l'IP validée, sans redirection suivie.
+    const response = await postNotLinkLocalTarget(config.url, {
       headers,
       body,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      // Jamais de redirection automatique : un 3xx pourrait cibler un service
-      // interne ou rejouer la signature vers un autre hôte.
-      redirect: "manual",
-      cache: "no-store",
+      timeoutMs: TIMEOUT_MS,
     });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);

@@ -14,9 +14,9 @@ export { resetTokens, takeToken } from "../rate-limit-store";
  * `null` si elle n'est pas déterminable de façon fiable.
  *
  * On renvoie `null` — et jamais une valeur constante — quand les en-têtes de
- * proxy ne sont pas fiables (`TRUST_PROXY_HEADERS=false`) ou absents : une
- * valeur constante créerait un seau de rate-limit **partagé par tous les
- * clients**, transformant une limite par IP en blocage global (DoS).
+ * proxy ne sont pas fiables (`TRUST_PROXY_HEADERS` différent de `true`) ou
+ * absents : les appelants utilisent alors une clé de repli bornée (email,
+ * jeton ou seau local borné) plutôt qu'une limite par IP.
  */
 export async function clientIp(): Promise<string | null> {
   if (!trustProxyHeaders()) return null;

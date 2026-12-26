@@ -32,7 +32,7 @@ export function trustProxyHeaders(): boolean {
  * jamais sur un saut antérieur, potentiellement forgé par le client. À défaut,
  * on essaie `X-Real-IP`, puis « local ».
  *
- * Quand `TRUST_PROXY_HEADERS=false`, les en-têtes sont totalement ignorés :
+ * Sauf si `TRUST_PROXY_HEADERS=true` explicitement, les en-têtes sont ignorés :
  * l'application est supposée joignable directement par les clients.
  */
 export function pickClientIp(

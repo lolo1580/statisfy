@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertNotLinkLocalHost,
   assertNotLinkLocalTarget,
   isLinkLocalOrMetadataIp,
   isPrivateIp,
+  postNotLinkLocalTarget,
+  resolveNotLinkLocalHost,
 } from "@/lib/net";
 
 describe("isPrivateIp", () => {
@@ -53,13 +56,18 @@ describe("isPrivateIp", () => {
 });
 
 describe("isLinkLocalOrMetadataIp", () => {
-  it("bloque métadonnées cloud, link-local et unspecified", () => {
+  it("bloque métadonnées cloud, link-local, unspecified et IPv6 encapsulées", () => {
     for (const ip of [
       "169.254.169.254",
       "169.254.1.1",
       "0.0.0.0",
+      "100.100.100.200",
       "fe80::1",
       "::",
+      "fd00:ec2::254",
+      "::ffff:a9fe:a9fe",
+      "::a9fe:a9fe",
+      "::ffff:0:a9fe:a9fe",
     ]) {
       expect(isLinkLocalOrMetadataIp(ip), ip).toBe(true);
     }
@@ -80,12 +88,20 @@ describe("isLinkLocalOrMetadataIp", () => {
 });
 
 describe("assertNotLinkLocalTarget", () => {
-  it("refuse une cible link-local/métadonnées", async () => {
+  it("refuse une cible link-local/métadonnées y compris IPv6 encapsulée", async () => {
     await expect(
       assertNotLinkLocalTarget("http://169.254.169.254/latest/meta-data"),
     ).rejects.toThrow();
     await expect(
       assertNotLinkLocalTarget("http://[fe80::1]/hook"),
+    ).rejects.toThrow();
+    await expect(
+      assertNotLinkLocalTarget(
+        "http://[::ffff:169.254.169.254]/latest/meta-data",
+      ),
+    ).rejects.toThrow();
+    await expect(
+      assertNotLinkLocalTarget("http://[::169.254.169.254]/latest/meta-data"),
     ).rejects.toThrow();
   });
 
@@ -98,6 +114,30 @@ describe("assertNotLinkLocalTarget", () => {
     ).resolves.toBeInstanceOf(URL);
     await expect(
       assertNotLinkLocalTarget("ftp://192.168.1.10/x"),
+    ).rejects.toThrow();
+  });
+});
+
+describe("résolution/épinglage des cibles admin", () => {
+  it("refuse un hôte link-local ou introuvable", async () => {
+    await expect(resolveNotLinkLocalHost("169.254.169.254")).rejects.toThrow();
+    await expect(assertNotLinkLocalHost("::ffff:a9fe:a9fe")).rejects.toThrow();
+  });
+
+  it("renvoie l'adresse pour loopback/LAN", async () => {
+    await expect(resolveNotLinkLocalHost("127.0.0.1")).resolves.toBe(
+      "127.0.0.1",
+    );
+    await expect(resolveNotLinkLocalHost("192.168.1.10")).resolves.toBe(
+      "192.168.1.10",
+    );
+  });
+
+  it("refuse le POST épinglé vers une cible link-local", async () => {
+    await expect(
+      postNotLinkLocalTarget("http://169.254.169.254/hook", {
+        body: "{}",
+      }),
     ).rejects.toThrow();
   });
 });

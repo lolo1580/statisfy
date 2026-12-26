@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { getCurrentUser } from "../auth/dal";
-import { assertNotLinkLocalTarget } from "../net";
+import { assertNotLinkLocalTarget, postNotLinkLocalTarget } from "../net";
 import { getI18n } from "@/i18n/server";
 import { encryptJson } from "../crypto";
 import { setSetting } from "../settings";
@@ -60,8 +60,15 @@ export async function saveRumSettings(
 
   if (enabled && !url) return { error: t("admin.rumUrlRequired") };
   if (enabled && !token) return { error: t("admin.rumTokenRequired") };
-  if (url && !parseOpenObserveUrl(url)) {
-    return { error: t("admin.rumInvalidUrl") };
+  if (url) {
+    const parsedUrl = parseOpenObserveUrl(url);
+    if (!parsedUrl) return { error: t("admin.rumInvalidUrl") };
+    const protocol = parsedUrl.insecureHTTP ? "http" : "https";
+    try {
+      await assertNotLinkLocalTarget(`${protocol}://${parsedUrl.site}`);
+    } catch {
+      return { error: t("admin.rumInvalidUrl") };
+    }
   }
 
   const rawRate = Number(formData.get("sampleRate") ?? "100");
@@ -145,19 +152,10 @@ export async function testRumConnection(
   target.searchParams.set("o2-request-id", randomUUID());
 
   try {
-    await assertNotLinkLocalTarget(target.origin);
-  } catch {
-    return { error: t("admin.rumInvalidUrl") };
-  }
-
-  try {
-    const response = await fetch(target, {
-      method: "POST",
+    const response = await postNotLinkLocalTarget(target.toString(), {
       headers: { "Content-Type": "application/json" },
       body: "{}",
-      signal: AbortSignal.timeout(6_000),
-      cache: "no-store",
-      redirect: "manual",
+      timeoutMs: 6_000,
     });
 
     if (response.status === 401 || response.status === 403) {

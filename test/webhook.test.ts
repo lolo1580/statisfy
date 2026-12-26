@@ -1,17 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { settingsStore, getSettingMock, setSettingMock } = vi.hoisted(() => {
-  const settingsStore = new Map<string, string>();
-  return {
-    settingsStore,
-    getSettingMock: vi.fn(
-      async (key: string) => settingsStore.get(key) ?? null,
-    ),
-    setSettingMock: vi.fn(async (key: string, value: string) => {
-      settingsStore.set(key, value);
-    }),
-  };
-});
+const { settingsStore, getSettingMock, setSettingMock, postMock } = vi.hoisted(
+  () => {
+    const settingsStore = new Map<string, string>();
+    return {
+      settingsStore,
+      getSettingMock: vi.fn(
+        async (key: string) => settingsStore.get(key) ?? null,
+      ),
+      setSettingMock: vi.fn(async (key: string, value: string) => {
+        settingsStore.set(key, value);
+      }),
+      postMock: vi.fn(),
+    };
+  },
+);
 
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 vi.mock("@/lib/log", () => ({ logEvent: vi.fn(async () => undefined) }));
@@ -19,6 +22,10 @@ vi.mock("@/lib/settings", () => ({
   getSetting: getSettingMock,
   setSetting: setSettingMock,
 }));
+vi.mock("@/lib/net", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/net")>();
+  return { ...actual, postNotLinkLocalTarget: postMock };
+});
 
 import {
   buildWebhookRequest,
@@ -34,6 +41,7 @@ beforeEach(() => {
   settingsStore.clear();
   getSettingMock.mockClear();
   setSettingMock.mockClear();
+  postMock.mockReset();
 });
 
 afterEach(() => {
@@ -150,6 +158,15 @@ describe("stockage chiffré du secret webhook", () => {
     });
   });
 
+  it("conserve un ancien secret en clair préfixé v1. si le déchiffrement échoue", async () => {
+    settingsStore.set("webhook_url", "https://example.com/hook");
+    settingsStore.set("webhook_secret", "v1.pas-un-chiffre");
+    await expect(getWebhookConfig()).resolves.toEqual({
+      url: "https://example.com/hook",
+      secret: "v1.pas-un-chiffre",
+    });
+  });
+
   it("stocke une chaîne vide pour un secret effacé", async () => {
     await saveWebhookConfig({ url: "https://example.com/hook", secret: "" });
     expect(settingsStore.get("webhook_secret")).toBe("");
@@ -160,29 +177,30 @@ describe("stockage chiffré du secret webhook", () => {
   });
 });
 
-describe("sendWebhook — redirections", () => {
+describe("sendWebhook — redirections et garde réseau", () => {
   it("ne suit pas les redirections et échoue sur un 302", async () => {
     settingsStore.set("webhook_url", "https://example.com/hook");
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(null, { status: 302 }));
+    postMock.mockResolvedValue({ ok: false, status: 302 });
     await expect(
       sendWebhook("test", { title: "t", message: "m" }),
     ).resolves.toBe(false);
-    expect(fetchSpy).toHaveBeenCalledWith(
+    expect(postMock).toHaveBeenCalledWith(
       "https://example.com/hook",
-      expect.objectContaining({ redirect: "manual" }),
+      expect.objectContaining({
+        headers: expect.any(Object),
+        body: expect.any(String),
+      }),
     );
+    postMock.mockReset();
   });
 
-  it("refuse une cible link-local/métadonnées sans appel réseau", async () => {
+  it("échoue proprement si le garde réseau refuse la cible", async () => {
     settingsStore.set("webhook_url", "http://169.254.169.254/hook");
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(null, { status: 200 }));
+    postMock.mockRejectedValue(new Error("Adresse link-local refusée."));
     await expect(
       sendWebhook("test", { title: "t", message: "m" }),
     ).resolves.toBe(false);
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(postMock).toHaveBeenCalled();
+    postMock.mockReset();
   });
 });

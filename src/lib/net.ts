@@ -54,21 +54,88 @@ export function isPrivateIp(ip: string): boolean {
  * administrateur (webhook, SMTP, OpenObserve auto-hébergés) ciblent souvent
  * des services LAN.
  */
+function expandIpv6(raw: string): number[] | null {
+  let address = raw.toLowerCase().split("%")[0];
+  if (address.includes(".")) {
+    const lastColon = address.lastIndexOf(":");
+    const tail = address.slice(lastColon + 1);
+    if (isIP(tail) !== 4) return null;
+    const octets = tail.split(".").map(Number);
+    address = `${address.slice(0, lastColon + 1)}${(
+      (octets[0] << 8) |
+      octets[1]
+    ).toString(16)}:${((octets[2] << 8) | octets[3]).toString(16)}`;
+  }
+  const parts = address.split("::");
+  if (parts.length > 2) return null;
+  const left = parts[0] ? parts[0].split(":") : [];
+  const right = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
+  const missing = 8 - left.length - right.length;
+  if (missing < 0) return null;
+  const hextets = [
+    ...left,
+    ...Array.from({ length: missing }, () => "0"),
+    ...right,
+  ];
+  if (hextets.length !== 8) return null;
+  const bytes: number[] = [];
+  for (const hextet of hextets) {
+    if (!/^[0-9a-f]{1,4}$/.test(hextet)) return null;
+    const value = parseInt(hextet, 16);
+    bytes.push(value >> 8, value & 0xff);
+  }
+  return bytes;
+}
+
+function embeddedIpv4(bytes: number[]): string | null {
+  const allZero = (start: number, end: number) =>
+    bytes.slice(start, end).every((byte) => byte === 0);
+  // ::/96 (compatible), ::ffff:0:0/96 (mappée), ::ffff:0:0:0/96 (traduite)
+  if (allZero(0, 10)) return bytes.slice(12).join(".");
+  if (
+    allZero(0, 8) &&
+    bytes[8] === 0xff &&
+    bytes[9] === 0xff &&
+    bytes[10] === 0 &&
+    bytes[11] === 0
+  ) {
+    return bytes.slice(12).join(".");
+  }
+  // 64:ff9b::/96 (NAT64)
+  if (
+    bytes[0] === 0 &&
+    bytes[1] === 0x64 &&
+    bytes[2] === 0xff &&
+    bytes[3] === 0x9b &&
+    allZero(4, 12)
+  ) {
+    return bytes.slice(12).join(".");
+  }
+  return null;
+}
+
 export function isLinkLocalOrMetadataIp(ip: string): boolean {
   const normalized = ip.trim().replace(/^\[|\]$/g, "");
   const version = isIP(normalized);
   if (version === 4) {
     const [a, b] = normalized.split(".").map(Number);
-    return a === 0 || (a === 169 && b === 254);
+    return (
+      a === 0 || (a === 169 && b === 254) || normalized === "100.100.100.200"
+    );
   }
   if (version === 6) {
-    const lower = normalized.toLowerCase();
-    if (lower === "::") return true;
-    if (/^fe[89ab][0-9a-f]?:/.test(lower)) return true; // fe80::/10
-    if (lower.startsWith("::ffff:")) {
-      const rest = lower.slice("::ffff:".length);
-      return isIP(rest) === 4 ? isLinkLocalOrMetadataIp(rest) : false;
+    const bytes = expandIpv6(normalized);
+    if (!bytes) return true;
+    if (bytes.every((byte) => byte === 0)) return true; // ::
+    if (bytes.slice(0, 15).every((byte) => byte === 0) && bytes[15] === 1) {
+      return false; // ::1 loopback
     }
+    const embedded = embeddedIpv4(bytes);
+    if (embedded) return isLinkLocalOrMetadataIp(embedded);
+    // fe80::/10
+    if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0x80) return true;
+    const lower = normalized.toLowerCase();
+    if (lower === "fd00:ec2::254") return true; // IMDS IPv6 AWS
     return false;
   }
   return false;
@@ -88,17 +155,20 @@ function parseAdminHttpUrl(raw: string): URL {
 }
 
 /**
- * Valide une cible http(s) administrateur : refuse les adresses
- * link-local/métadonnées (résolution DNS incluse), sans bloquer LAN/loopback.
+ * Valide un nom d'hôte administrateur et renvoie l'adresse épinglée à utiliser
+ * pour la connexion (ferme le TOCTOU de rebinding DNS). Refuse les adresses
+ * link-local/métadonnées et les noms introuvables ; LAN/loopback autorisés.
  */
-export async function assertNotLinkLocalTarget(raw: string): Promise<URL> {
-  const url = parseAdminHttpUrl(raw);
-  const host = url.hostname.replace(/^\[|\]$/g, "");
+export async function resolveNotLinkLocalHost(
+  rawHost: string,
+): Promise<string> {
+  const host = rawHost.trim().replace(/^\[|\]$/g, "");
+  if (!host) throw new Error("Hôte invalide.");
   if (isIP(host)) {
     if (isLinkLocalOrMetadataIp(host)) {
-      throw new Error("Adresse link-local ou métadonnées refusée.");
+      throw new Error("Hôte link-local ou métadonnées refusé.");
     }
-    return url;
+    return host;
   }
   const addresses = await lookup(host, { all: true }).catch(() => []);
   if (
@@ -107,23 +177,106 @@ export async function assertNotLinkLocalTarget(raw: string): Promise<URL> {
   ) {
     throw new Error("Hôte non autorisé ou introuvable.");
   }
+  const chosen = addresses.find((entry) => entry.family === 4) ?? addresses[0];
+  return chosen.address;
+}
+
+/**
+ * Valide une cible http(s) administrateur : refuse les adresses
+ * link-local/métadonnées (résolution DNS incluse), sans bloquer LAN/loopback.
+ */
+export async function assertNotLinkLocalTarget(raw: string): Promise<URL> {
+  const url = parseAdminHttpUrl(raw);
+  await resolveNotLinkLocalHost(url.hostname);
   return url;
 }
 
 /** Variante pour un nom d'hôte nu (SMTP) : refuse link-local/métadonnées. */
 export async function assertNotLinkLocalHost(rawHost: string): Promise<void> {
-  const host = rawHost.trim().replace(/^\[|\]$/g, "");
-  if (!host) throw new Error("Hôte invalide.");
-  if (isIP(host)) {
-    if (isLinkLocalOrMetadataIp(host)) {
-      throw new Error("Hôte link-local ou métadonnées refusé.");
-    }
-    return;
+  await resolveNotLinkLocalHost(rawHost);
+}
+
+export type PinnedPostResponse = {
+  ok: boolean;
+  status: number;
+  text: () => Promise<string>;
+  json: () => Promise<unknown>;
+};
+
+/**
+ * POST http(s) épinglé sur l'IP validée (pas de seconde résolution DNS, pas de
+ * redirection suivie, corps de réponse borné).
+ */
+export async function postNotLinkLocalTarget(
+  rawUrl: string,
+  init: {
+    headers?: Record<string, string>;
+    body?: string | Uint8Array | ArrayBuffer;
+    timeoutMs?: number;
+    maxBytes?: number;
+  } = {},
+): Promise<PinnedPostResponse> {
+  const url = parseAdminHttpUrl(rawUrl);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const address = await resolveNotLinkLocalHost(host);
+  const isHttps = url.protocol === "https:";
+  const mod = isHttps ? https : http;
+  const port = url.port ? Number(url.port) : isHttps ? 443 : 80;
+  const timeoutMs = init.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const maxBytes = init.maxBytes ?? 64 * 1024;
+  const body =
+    init.body === undefined
+      ? undefined
+      : typeof init.body === "string"
+        ? Buffer.from(init.body)
+        : init.body instanceof ArrayBuffer
+          ? Buffer.from(new Uint8Array(init.body))
+          : Buffer.from(init.body);
+  const headers: Record<string, string> = {
+    host: url.host,
+    ...(init.headers ?? {}),
+  };
+  if (
+    body &&
+    !Object.keys(headers).some((k) => k.toLowerCase() === "content-length")
+  ) {
+    headers["content-length"] = String(body.length);
   }
-  const addresses = await lookup(host, { all: true }).catch(() => []);
-  if (addresses.some((entry) => isLinkLocalOrMetadataIp(entry.address))) {
-    throw new Error("Hôte link-local ou métadonnées refusé.");
-  }
+
+  return new Promise((resolve, reject) => {
+    const req = mod.request(
+      {
+        host: address,
+        port,
+        path: `${url.pathname}${url.search}`,
+        method: "POST",
+        headers,
+        ...(isHttps && isIP(host) === 0 ? { servername: host } : {}),
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let total = 0;
+        res.on("data", (chunk: Buffer) => {
+          total += chunk.length;
+          if (total <= maxBytes) chunks.push(chunk);
+        });
+        res.on("end", () => {
+          const status = res.statusCode ?? 0;
+          const payload = Buffer.concat(chunks).toString("utf8");
+          resolve({
+            ok: status >= 200 && status < 300,
+            status,
+            text: async () => payload,
+            json: async () => JSON.parse(payload) as unknown,
+          });
+        });
+        res.on("error", reject);
+      },
+    );
+    req.setTimeout(timeoutMs, () => req.destroy(new Error("Délai dépassé.")));
+    req.on("error", reject);
+    req.end(body);
+  });
 }
 
 /** Hôtes textuellement réservés (suffixes locaux). */

@@ -3,6 +3,7 @@ import { getRumConfig, recordRumForward } from "@/lib/rum";
 import { appUrl } from "@/lib/env";
 import { pickClientIp, trustProxyHeaders } from "@/lib/client-ip";
 import { readBodyLimited } from "@/lib/http-body";
+import { postNotLinkLocalTarget } from "@/lib/net";
 import { takeToken } from "@/lib/rate-limit-store";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,10 @@ function isSameOrigin(request: NextRequest): boolean {
   if (site && site !== "same-origin" && site !== "none") return false;
 
   const origin = request.headers.get("origin");
-  if (!origin) return true; // client non-navigateur (test/curl) : rate-limit s'applique
+  // Le SDK navigateur envoie toujours au moins l'un des deux ; refuser les
+  // clients non-navigateurs silencieux (relais ouvert sinon).
+  if (!site && !origin) return false;
+  if (!origin) return true;
   const allowed = new Set<string>([request.nextUrl.origin]);
   if (appUrl) allowed.add(appUrl.replace(/\/+$/, ""));
 
@@ -120,13 +124,10 @@ export async function POST(request: NextRequest) {
   new Uint8Array(arrayBuffer).set(body);
 
   try {
-    const response = await fetch(target, {
-      method: "POST",
+    const response = await postNotLinkLocalTarget(target.toString(), {
       headers,
       body: arrayBuffer,
-      signal: AbortSignal.timeout(6_000),
-      cache: "no-store",
-      redirect: "manual",
+      timeoutMs: 6_000,
     });
     await recordRumForward(track, {
       ok: response.ok,

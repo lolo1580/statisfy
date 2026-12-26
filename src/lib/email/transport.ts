@@ -1,9 +1,10 @@
 import "server-only";
 
+import { isIP } from "node:net";
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import { logEvent } from "../log";
-import { assertNotLinkLocalHost } from "../net";
+import { resolveNotLinkLocalHost } from "../net";
 import {
   fromAddress,
   getSmtpSettings,
@@ -19,9 +20,10 @@ export type EmailMessage = EmailContent & {
 
 export type SendResult = { ok: boolean; error?: string };
 
-function transportKey(settings: SmtpSettings): string {
+function transportKey(settings: SmtpSettings, address: string): string {
   return [
     settings.host,
+    address,
     settings.port,
     settings.secure,
     settings.requireTls,
@@ -33,16 +35,28 @@ function transportKey(settings: SmtpSettings): string {
 
 let cached: { key: string; transport: Transporter } | null = null;
 
-function createTransport(settings: SmtpSettings, pooled: boolean): Transporter {
+function createTransport(
+  settings: SmtpSettings,
+  pooled: boolean,
+  address: string,
+): Transporter {
+  const servername =
+    isIP(settings.host.trim().replace(/^\[|\]$/g, "")) === 0
+      ? settings.host
+      : undefined;
   return nodemailer.createTransport({
-    host: settings.host,
+    // Connexion sur l'IP déjà validée (pas de seconde résolution DNS).
+    host: address,
     port: settings.port,
     secure: settings.secure,
     requireTLS: settings.requireTls,
     auth: settings.user
       ? { user: settings.user, pass: settings.password }
       : undefined,
-    tls: { rejectUnauthorized: settings.rejectUnauthorized },
+    tls: {
+      rejectUnauthorized: settings.rejectUnauthorized,
+      ...(servername ? { servername } : {}),
+    },
     pool: pooled,
     maxConnections: 2,
     maxMessages: 50,
@@ -52,11 +66,11 @@ function createTransport(settings: SmtpSettings, pooled: boolean): Transporter {
   });
 }
 
-function getTransport(settings: SmtpSettings): Transporter {
-  const key = transportKey(settings);
+function getTransport(settings: SmtpSettings, address: string): Transporter {
+  const key = transportKey(settings, address);
   if (!cached || cached.key !== key) {
     cached?.transport.close();
-    cached = { key, transport: createTransport(settings, true) };
+    cached = { key, transport: createTransport(settings, true, address) };
   }
   return cached.transport;
 }
@@ -76,8 +90,8 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
   }
 
   try {
-    await assertNotLinkLocalHost(settings.host);
-    await getTransport(settings).sendMail({
+    const address = await resolveNotLinkLocalHost(settings.host);
+    await getTransport(settings, address).sendMail({
       from: fromAddress(settings),
       to: message.to,
       replyTo: message.replyTo || settings.replyTo || undefined,
@@ -111,9 +125,10 @@ export async function sendTestEmail(
     return { ok: false, error: "SMTP host or sender is missing" };
   }
 
-  const transport = createTransport(settings, false);
+  let transport: Transporter | null = null;
   try {
-    await assertNotLinkLocalHost(settings.host);
+    const address = await resolveNotLinkLocalHost(settings.host);
+    transport = createTransport(settings, false, address);
     await transport.verify();
     await transport.sendMail({
       from: fromAddress(settings),
@@ -130,7 +145,7 @@ export async function sendTestEmail(
       error: error instanceof Error ? error.message : "Unknown error",
     };
   } finally {
-    transport.close();
+    transport?.close();
   }
 }
 

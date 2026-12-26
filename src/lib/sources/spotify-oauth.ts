@@ -132,6 +132,12 @@ export async function handleSpotifyCallback(request: NextRequest) {
 
     const displayName = `Spotify · ${profile.display_name || profile.id || "compte"}`;
 
+    // Dernière vérification juste avant l'écriture (une révocation a pu
+    // survenir pendant l'échange réseau).
+    if (!(await canConnectSpotify(sessionUser))) {
+      return back("?error=spotify_not_approved");
+    }
+
     await prisma.sourceConnection.upsert({
       where: {
         userId_type_displayName: {
