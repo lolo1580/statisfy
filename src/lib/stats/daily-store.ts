@@ -1,8 +1,8 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db";
-import { dayKey } from "../format";
 import type { DailyStat } from "./timeline";
 
 /**
@@ -65,6 +65,7 @@ function chunks<T>(items: readonly T[], size: number): T[][] {
 export async function refreshUserStats(userId: string): Promise<void> {
   const timeZone = await userTimeZone(userId);
   if (!timeZone) return;
+  const computedAt = new Date();
 
   await prisma.$transaction([
     prisma.userDailyStat.deleteMany({ where: { userId } }),
@@ -110,6 +111,22 @@ export async function refreshUserStats(userId: string): Promise<void> {
         GROUP BY 2, 3
       `,
     ),
+    prisma.userStatsState.upsert({
+      where: { userId },
+      create: {
+        userId,
+        timezone: timeZone,
+        stale: false,
+        pendingToken: null,
+        computedAt,
+      },
+      update: {
+        timezone: timeZone,
+        stale: false,
+        pendingToken: null,
+        computedAt,
+      },
+    }),
   ]);
 }
 
@@ -187,13 +204,59 @@ async function refreshDays(
  * Recalcule uniquement les jours touchés par une sync/import.
  * `days` doit contenir des jours locaux `YYYY-MM-DD`.
  */
+/**
+ * Valide le mode de rafraîchissement. Sans jeton (appel direct), un état
+ * `stale` ou hors fuseau impose une reconstruction complète. Avec jeton, seul
+ * le propriétaire du claim (stale + pendingToken identique) peut faire un
+ * incrémental ; un jeton perdu ne doit jamais marquer les agrégats frais.
+ */
+async function canRefreshIncrementally(
+  userId: string,
+  timeZone: string,
+  token?: string,
+): Promise<"incremental" | "full" | "lost"> {
+  const state = await prisma.userStatsState.findUnique({ where: { userId } });
+  if (!state || state.timezone !== timeZone) return "full";
+  if (token) {
+    if (!state.stale || state.pendingToken !== token) return "lost";
+    return "incremental";
+  }
+  if (state.stale || state.pendingToken) return "full";
+  return "incremental";
+}
+
+async function markIncrementalDone(
+  userId: string,
+  token?: string,
+): Promise<void> {
+  if (token) {
+    await prisma.userStatsState.updateMany({
+      where: { userId, stale: true, pendingToken: token },
+      data: { stale: false, pendingToken: null, computedAt: new Date() },
+    });
+    return;
+  }
+  await prisma.userStatsState.updateMany({
+    where: { userId, stale: false },
+    data: { computedAt: new Date() },
+  });
+}
+
 export async function refreshUserStatsForDays(
   userId: string,
   days: readonly string[],
+  token?: string,
 ): Promise<void> {
   const timeZone = await userTimeZone(userId);
   if (!timeZone) return;
+  const mode = await canRefreshIncrementally(userId, timeZone, token);
+  if (mode === "lost") return;
+  if (mode === "full") {
+    await refreshUserStats(userId);
+    return;
+  }
   await refreshDays(userId, timeZone, days);
+  await markIncrementalDone(userId, token);
 }
 
 /**
@@ -205,9 +268,16 @@ export async function refreshUserStatsForRange(
   userId: string,
   from: Date,
   to: Date,
+  token?: string,
 ): Promise<void> {
   const timeZone = await userTimeZone(userId);
   if (!timeZone) return;
+  const mode = await canRefreshIncrementally(userId, timeZone, token);
+  if (mode === "lost") return;
+  if (mode === "full") {
+    await refreshUserStats(userId);
+    return;
+  }
 
   const rows = await prisma.$queryRaw<Array<{ day: string }>>(
     Prisma.sql`
@@ -225,6 +295,7 @@ export async function refreshUserStatsForRange(
     timeZone,
     rows.map((row) => row.day),
   );
+  await markIncrementalDone(userId, token);
 }
 
 /** Supprime les agrégats d'un utilisateur (repli forcé sur `Play`). */
@@ -233,6 +304,7 @@ export async function dropUserStats(userId: string): Promise<void> {
     prisma.userDailyStat.deleteMany({ where: { userId } }),
     prisma.userArtistDailyStat.deleteMany({ where: { userId } }),
     prisma.userTrackDailyStat.deleteMany({ where: { userId } }),
+    prisma.userStatsState.deleteMany({ where: { userId } }),
   ]);
 }
 
@@ -242,6 +314,7 @@ export async function dropAllStats(): Promise<void> {
     prisma.userDailyStat.deleteMany({}),
     prisma.userArtistDailyStat.deleteMany({}),
     prisma.userTrackDailyStat.deleteMany({}),
+    prisma.userStatsState.deleteMany({}),
   ]);
 }
 
@@ -254,62 +327,37 @@ export async function refreshAllUserStats(): Promise<number> {
   return users.length;
 }
 
-/** Dernier jour local où l'utilisateur possède une écoute comptée. */
-export async function getLatestCountedPlayDay(
+/**
+ * Marque les agrégats de l'utilisateur comme `stale` avant une mutation
+ * (sync/import). Retourne `true` si l'état était frais dans le bon fuseau :
+ * un rafraîchissement incrémental est alors sûr. Sinon, une reconstruction
+ * complète est nécessaire.
+ */
+export async function beginUserStatsUpdate(
   userId: string,
-  timeZone: string,
 ): Promise<string | null> {
-  const row = await prisma.play.findFirst({
-    where: { userId, counted: true },
-    orderBy: { playedAt: "desc" },
-    select: { playedAt: true },
+  const timeZone = await userTimeZone(userId);
+  if (!timeZone) return null;
+  const token = randomUUID();
+  const claimed = await prisma.userStatsState.updateMany({
+    where: { userId, timezone: timeZone, stale: false, pendingToken: null },
+    data: { stale: true, pendingToken: token },
   });
-  return row ? dayKey(row.playedAt, timeZone) : null;
-}
-
-/** Dernier jour présent dans une table d'agrégats (toutes entités confondues). */
-export async function getLastAggregateDay(
-  userId: string,
-  kind: "user" | "artist" | "track",
-): Promise<string | null> {
-  if (kind === "user") {
-    const row = await prisma.userDailyStat.findFirst({
-      where: { userId },
-      orderBy: { day: "desc" },
-      select: { day: true },
-    });
-    return row?.day ?? null;
-  }
-  if (kind === "artist") {
-    const row = await prisma.userArtistDailyStat.findFirst({
-      where: { userId },
-      orderBy: { day: "desc" },
-      select: { day: true },
-    });
-    return row?.day ?? null;
-  }
-  const row = await prisma.userTrackDailyStat.findFirst({
+  if (claimed.count === 1) return token;
+  await prisma.userStatsState.updateMany({
     where: { userId },
-    orderBy: { day: "desc" },
-    select: { day: true },
+    data: { stale: true, pendingToken: null },
   });
-  return row?.day ?? null;
+  return null;
 }
 
-/** Vrai si les agrégats couvrent bien la dernière écoute de l'utilisateur. */
+/** Vrai si les agrégats ont été reconstruits dans le fuseau courant et sont à jour. */
 export async function aggregatesAreFresh(
   userId: string,
   timeZone: string,
-  kind: "user" | "artist" | "track",
-  expectedDay?: string,
 ): Promise<boolean> {
-  const lastAggregateDay = await getLastAggregateDay(userId, kind);
-  if (expectedDay) {
-    return Boolean(lastAggregateDay && lastAggregateDay >= expectedDay);
-  }
-  const latestPlayDay = await getLatestCountedPlayDay(userId, timeZone);
-  if (!latestPlayDay) return lastAggregateDay === null;
-  return Boolean(lastAggregateDay && lastAggregateDay >= latestPlayDay);
+  const state = await prisma.userStatsState.findUnique({ where: { userId } });
+  return Boolean(state && state.timezone === timeZone && !state.stale);
 }
 
 function toDailyStats(

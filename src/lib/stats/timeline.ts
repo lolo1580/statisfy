@@ -147,17 +147,11 @@ export async function getDailyStats(
         ? []
         : await getStoredDailyStats(userId);
 
-  const kind = range.artistId ? "artist" : range.trackId ? "track" : "user";
   const canUseStored =
     !range.albumId &&
     stored.length > 0 &&
     isAlignedToLocalDays(range, timeZone) &&
-    (await aggregatesAreFresh(
-      userId,
-      timeZone,
-      kind,
-      range.to ? dayKey(new Date(range.to.getTime() - 1), timeZone) : undefined,
-    ));
+    (await aggregatesAreFresh(userId, timeZone));
 
   if (canUseStored) {
     return buildDailySeries(stored, timeZone, range);

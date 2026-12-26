@@ -17,6 +17,7 @@ const { prismaMock } = vi.hoisted(() => {
       userDailyStat: { findMany: vi.fn(), findFirst: vi.fn() },
       userArtistDailyStat: { findMany: vi.fn(), findFirst: vi.fn() },
       userTrackDailyStat: { findMany: vi.fn(), findFirst: vi.fn() },
+      userStatsState: { findUnique: vi.fn() },
       $queryRaw: vi.fn(),
     },
   };
@@ -63,6 +64,11 @@ beforeEach(() => {
   prismaMock.play.findFirst.mockResolvedValue({
     playedAt: new Date("2026-10-27T12:00:00Z"),
   });
+  prismaMock.userStatsState.findUnique.mockResolvedValue({
+    userId: "u1",
+    timezone: "UTC",
+    stale: false,
+  });
 });
 
 afterEach(() => {
@@ -106,6 +112,11 @@ describe("getOverview", () => {
 
 describe("agrégats quotidiens matérialisés", () => {
   it("getDailyStats lit la table quand elle est remplie", async () => {
+    prismaMock.userStatsState.findUnique.mockResolvedValue({
+      userId: "u1",
+      timezone: "Europe/Paris",
+      stale: false,
+    });
     prismaMock.userDailyStat.findMany.mockResolvedValue([
       { day: "2026-10-16", plays: 2, msPlayed: BigInt(1_000) },
       { day: "2026-10-17", plays: 3, msPlayed: BigInt(2_000) },

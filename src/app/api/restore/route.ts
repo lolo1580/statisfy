@@ -4,7 +4,7 @@ import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { getOptionalAdmin } from "@/lib/auth/dal";
 import { hasValidSyncToken } from "@/lib/auth/sync-token";
-import { restoreDatabase, runBackup } from "@/lib/backup";
+import { restoreWithSafetyBackup } from "@/lib/backup";
 import { readBodyLimited } from "@/lib/http-body";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,8 @@ const MAX_BYTES = 128 * 1024 * 1024;
  * (les objets sont supprimés puis recréés, dans une transaction unique).
  *
  * Réservé aux administrateurs (session) ou à `Bearer <SYNC_TOKEN>`. Un dump de
- * sécurité de l'état courant est créé avant l'opération.
+ * sécurité de l'état courant est créé avant l'opération ; s'il échoue, la
+ * restauration est abandonnée.
  */
 export async function POST(request: NextRequest) {
   const admin = await getOptionalAdmin();
@@ -46,9 +47,8 @@ export async function POST(request: NextRequest) {
   const file = path.join(os.tmpdir(), `statisfy-restore-${Date.now()}.dump`);
   try {
     fs.writeFileSync(/*turbopackIgnore: true*/ file, body, { mode: 0o600 });
-    // Sauvegarde de sécurité de l'état actuel avant d'écraser (best-effort).
-    await runBackup().catch(() => undefined);
-    await restoreDatabase(file);
+    // Sauvegarde de sécurité bloquante : pas de restauration sans copie.
+    await restoreWithSafetyBackup(file);
     return NextResponse.json({ ok: true });
   } catch {
     // Ne pas exposer le message brut (chemins internes, binaire pg_restore…).
