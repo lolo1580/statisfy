@@ -1,6 +1,9 @@
 #!/bin/sh
 set -e
 
+# Répertoire du CLI Prisma isolé (surchargeable pour les tests).
+PRISMA_CLI_DIR="${PRISMA_CLI_DIR:-/app/prisma-cli}"
+
 # Sauvegarde de sécurité avant les migrations (qui peuvent modifier le schéma).
 # Best-effort : on ignore l'échec (base pas encore joignable, etc.). On conserve
 # les 3 dernières copies.
@@ -15,10 +18,10 @@ if [ -n "${DATABASE_URL:-}" ] && [ -d /backups ] && command -v pg_dump >/dev/nul
 fi
 
 echo "→ Application des migrations de base de données…"
-# Le CLI Prisma est isolé dans `/app/prisma-cli` (voir Dockerfile). On reste
+# Le CLI Prisma est isolé dans `$PRISMA_CLI_DIR` (voir Dockerfile). On reste
 # dans un sous-shell pour que `node server.js` s'exécute toujours depuis /app.
 (
-  cd /app/prisma-cli || exit 1
+  cd "$PRISMA_CLI_DIR" || exit 1
 
   # Base antérieure à Prisma Migrate : un schéma existe mais pas la table
   # `_prisma_migrations`. On enregistre la baseline (schéma de la release
@@ -40,30 +43,13 @@ echo "→ Application des migrations de base de données…"
   fi
 
   if ! ./node_modules/.bin/prisma migrate deploy; then
-    # Base partielle (ex. `db push` d'une version intermédiaire) : on réconcilie
-    # le schéma, on marque les migrations comme appliquées puis on rejoue.
-    echo "⚠ Migration en échec : réconciliation avec db push."
-    # Mémorise les migrations en échec avant de réconcilier : `db push` crée
-    # leurs objets (index, tables), donc les rejouer échouerait avec « already
-    # exists » et la boucle de redémarrage ne s'arrêterait jamais.
-    failed_migrations=$(psql "$DATABASE_URL" -tAc "select migration_name from _prisma_migrations where finished_at is null and rolled_back_at is null" 2>/dev/null || true)
-    ./node_modules/.bin/prisma db push
-    # Efface les tentatives en échec (sinon `resolve` refuse de les marquer).
-    psql "$DATABASE_URL" -q -c "delete from _prisma_migrations where finished_at is null and rolled_back_at is null" 2>/dev/null || true
-    ./node_modules/.bin/prisma migrate resolve --applied 20250101000000_init >/dev/null 2>&1 || true
-    ./node_modules/.bin/prisma migrate resolve --applied 20261025000000_play_metadata_and_shares >/dev/null 2>&1 || true
-    # Le `db push` vient d'aligner le schéma sur l'état attendu : les migrations
-    # qui avaient échoué sont donc, de fait, appliquées.
-    for name in $failed_migrations; do
-      ./node_modules/.bin/prisma migrate resolve --applied "$name" >/dev/null 2>&1 || true
-    done
-    ./node_modules/.bin/prisma migrate deploy
+    echo "✖ Échec des migrations : intervention manuelle requise avant redémarrage." >&2
+    exit 1
   fi
 
-  # Filet de sécurité pour les bases plus anciennes que la baseline : si le
-  # schéma diverge encore, on réconcilie avec `db push` (comportement
-  # historique). On ignore les deux index trigram créés par `indexes.sql`, qui
-  # ne font pas partie du schéma Prisma.
+  # Vérification de dérive : on ignore les deux index trigram créés par
+  # `indexes.sql`, qui ne font pas partie du schéma Prisma. Toute autre dérive
+  # est bloquante : aucune réconciliation automatique (db push) en production.
   if drift=$(./node_modules/.bin/prisma migrate diff \
     --from-config-datasource \
     --to-schema prisma/schema.prisma 2>&1); then
@@ -71,9 +57,8 @@ echo "→ Application des migrations de base de données…"
       | grep -E '^[[:space:]]*\[[+-]\]' \
       | grep -v 'Removed index on columns (name)' || true)
     if [ -n "$unexpected" ]; then
-      echo "⚠ Schéma non aligné après migrations : réconciliation avec db push."
-      ./node_modules/.bin/prisma db push
-      ./node_modules/.bin/prisma migrate resolve --applied 20261025000000_play_metadata_and_shares >/dev/null 2>&1 || true
+      echo "✖ Schéma non aligné après migrations : intervention manuelle requise." >&2
+      exit 1
     fi
   else
     echo "⚠ Vérification du schéma impossible (migrate diff) ; poursuite."
@@ -85,7 +70,7 @@ echo "→ Vérification des index de recherche…"
 # pas (trigrammes) : on les recrée après chaque synchronisation. Non bloquant :
 # sans eux, la recherche reste correcte mais plus lente sur une grosse
 # bibliothèque.
-if ! (cd /app/prisma-cli && ./node_modules/.bin/prisma db execute --file prisma/indexes.sql); then
+if ! (cd "$PRISMA_CLI_DIR" && ./node_modules/.bin/prisma db execute --file prisma/indexes.sql); then
   echo "⚠ Index trigram indisponibles (extension pg_trgm refusée ?)."
 fi
 
@@ -109,7 +94,7 @@ if [ -n "${DATABASE_URL:-}" ] && command -v psql >/dev/null 2>&1; then
   fi
   if [ "$daily_rows" = "t" ]; then
     echo "  Reconstruction initiale des agrégats (base existante)…"
-    if ! psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f /app/prisma-cli/prisma/backfill-daily-stats.sql; then
+    if ! psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$PRISMA_CLI_DIR/prisma/backfill-daily-stats.sql"; then
       echo "⚠ Backfill des agrégats impossible (repli sur les écoutes brutes)."
     fi
   elif [ "$daily_rows" = "skip" ]; then
