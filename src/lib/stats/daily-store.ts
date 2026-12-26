@@ -1,5 +1,6 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db";
 import type { DailyStat } from "./timeline";
@@ -112,8 +113,19 @@ export async function refreshUserStats(userId: string): Promise<void> {
     ),
     prisma.userStatsState.upsert({
       where: { userId },
-      create: { userId, timezone: timeZone, stale: false, computedAt },
-      update: { timezone: timeZone, stale: false, computedAt },
+      create: {
+        userId,
+        timezone: timeZone,
+        stale: false,
+        pendingToken: null,
+        computedAt,
+      },
+      update: {
+        timezone: timeZone,
+        stale: false,
+        pendingToken: null,
+        computedAt,
+      },
     }),
   ]);
 }
@@ -192,22 +204,59 @@ async function refreshDays(
  * Recalcule uniquement les jours touchés par une sync/import.
  * `days` doit contenir des jours locaux `YYYY-MM-DD`.
  */
+/**
+ * Valide le mode de rafraîchissement. Sans jeton (appel direct), un état
+ * `stale` ou hors fuseau impose une reconstruction complète. Avec jeton, seul
+ * le propriétaire du claim (stale + pendingToken identique) peut faire un
+ * incrémental ; un jeton perdu ne doit jamais marquer les agrégats frais.
+ */
+async function canRefreshIncrementally(
+  userId: string,
+  timeZone: string,
+  token?: string,
+): Promise<"incremental" | "full" | "lost"> {
+  const state = await prisma.userStatsState.findUnique({ where: { userId } });
+  if (!state || state.timezone !== timeZone) return "full";
+  if (token) {
+    if (!state.stale || state.pendingToken !== token) return "lost";
+    return "incremental";
+  }
+  if (state.stale || state.pendingToken) return "full";
+  return "incremental";
+}
+
+async function markIncrementalDone(
+  userId: string,
+  token?: string,
+): Promise<void> {
+  if (token) {
+    await prisma.userStatsState.updateMany({
+      where: { userId, stale: true, pendingToken: token },
+      data: { stale: false, pendingToken: null, computedAt: new Date() },
+    });
+    return;
+  }
+  await prisma.userStatsState.updateMany({
+    where: { userId, stale: false },
+    data: { computedAt: new Date() },
+  });
+}
+
 export async function refreshUserStatsForDays(
   userId: string,
   days: readonly string[],
+  token?: string,
 ): Promise<void> {
   const timeZone = await userTimeZone(userId);
   if (!timeZone) return;
-  const state = await prisma.userStatsState.findUnique({ where: { userId } });
-  if (!state || state.timezone !== timeZone) {
+  const mode = await canRefreshIncrementally(userId, timeZone, token);
+  if (mode === "lost") return;
+  if (mode === "full") {
     await refreshUserStats(userId);
     return;
   }
   await refreshDays(userId, timeZone, days);
-  await prisma.userStatsState.update({
-    where: { userId },
-    data: { stale: false, computedAt: new Date() },
-  });
+  await markIncrementalDone(userId, token);
 }
 
 /**
@@ -219,11 +268,13 @@ export async function refreshUserStatsForRange(
   userId: string,
   from: Date,
   to: Date,
+  token?: string,
 ): Promise<void> {
   const timeZone = await userTimeZone(userId);
   if (!timeZone) return;
-  const state = await prisma.userStatsState.findUnique({ where: { userId } });
-  if (!state || state.timezone !== timeZone) {
+  const mode = await canRefreshIncrementally(userId, timeZone, token);
+  if (mode === "lost") return;
+  if (mode === "full") {
     await refreshUserStats(userId);
     return;
   }
@@ -244,10 +295,7 @@ export async function refreshUserStatsForRange(
     timeZone,
     rows.map((row) => row.day),
   );
-  await prisma.userStatsState.update({
-    where: { userId },
-    data: { stale: false, computedAt: new Date() },
-  });
+  await markIncrementalDone(userId, token);
 }
 
 /** Supprime les agrégats d'un utilisateur (repli forcé sur `Play`). */
@@ -285,19 +333,22 @@ export async function refreshAllUserStats(): Promise<number> {
  * un rafraîchissement incrémental est alors sûr. Sinon, une reconstruction
  * complète est nécessaire.
  */
-export async function beginUserStatsUpdate(userId: string): Promise<boolean> {
+export async function beginUserStatsUpdate(
+  userId: string,
+): Promise<string | null> {
   const timeZone = await userTimeZone(userId);
-  if (!timeZone) return false;
+  if (!timeZone) return null;
+  const token = randomUUID();
   const claimed = await prisma.userStatsState.updateMany({
-    where: { userId, timezone: timeZone, stale: false },
-    data: { stale: true },
+    where: { userId, timezone: timeZone, stale: false, pendingToken: null },
+    data: { stale: true, pendingToken: token },
   });
-  if (claimed.count === 1) return true;
+  if (claimed.count === 1) return token;
   await prisma.userStatsState.updateMany({
     where: { userId },
-    data: { stale: true },
+    data: { stale: true, pendingToken: null },
   });
-  return false;
+  return null;
 }
 
 /** Vrai si les agrégats ont été reconstruits dans le fuseau courant et sont à jour. */

@@ -20,24 +20,34 @@ import {
 
 async function main() {
   // 1) Doublons « même seconde » : on garde la ligne créée en premier.
-  const deleted = await prisma.$executeRaw`
-    DELETE FROM "Play" p
-    USING "Play" q
-    WHERE p.id <> q.id
-      AND p."userId" = q."userId"
-      AND regexp_replace(p."dedupKey", '\\.\\d{3}Z$', 'Z')
-        = regexp_replace(q."dedupKey", '\\.\\d{3}Z$', 'Z')
-      AND (
-        p."createdAt" > q."createdAt"
-        OR (p."createdAt" = q."createdAt" AND p.id > q.id)
-      )
-  `;
   // 2) Normalisation des clés restantes.
-  const normalized = await prisma.$executeRaw`
-    UPDATE "Play"
-    SET "dedupKey" = regexp_replace("dedupKey", '\\.\\d{3}Z$', 'Z')
-    WHERE "dedupKey" <> regexp_replace("dedupKey", '\\.\\d{3}Z$', 'Z')
-  `;
+  // 3) Invalidation de l'état des agrégats dans la même transaction que les
+  //    suppressions : un crash avant la reconstruction laisse l'état absent,
+  //    donc les lectures retombent sur les écoutes brutes.
+  const { deleted, normalized } = await prisma.$transaction(async (tx) => {
+    const deleted = await tx.$executeRaw`
+      DELETE FROM "Play" p
+      USING "Play" q
+      WHERE p.id <> q.id
+        AND p."userId" = q."userId"
+        AND regexp_replace(p."dedupKey", '\\.\\d{3}Z$', 'Z')
+          = regexp_replace(q."dedupKey", '\\.\\d{3}Z$', 'Z')
+        AND (
+          p."createdAt" > q."createdAt"
+          OR (p."createdAt" = q."createdAt" AND p.id > q.id)
+        )
+    `;
+    const normalized = await tx.$executeRaw`
+      UPDATE "Play"
+      SET "dedupKey" = regexp_replace("dedupKey", '\\.\\d{3}Z$', 'Z')
+      WHERE "dedupKey" <> regexp_replace("dedupKey", '\\.\\d{3}Z$', 'Z')
+    `;
+    if (deleted > 0) {
+      await tx.userStatsState.deleteMany({});
+    }
+    return { deleted, normalized };
+  });
+
   if (deleted > 0) {
     console.log("Reconstruction des agrégats après suppression de doublons…");
     try {

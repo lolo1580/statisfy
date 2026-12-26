@@ -286,10 +286,12 @@ model UserTrackDailyStat {
 /// drapeau `stale` (mutation en cours ou échouée) et date de dernière
 /// reconstruction complète.
 model UserStatsState {
-  userId     String   @id
-  timezone   String
-  stale      Boolean  @default(false)
-  computedAt DateTime @default(now())
+  userId       String   @id
+  timezone     String
+  stale        Boolean  @default(false)
+  /// Jeton du rafraîchissement incrémental en cours (propriétaire du drapeau).
+  pendingToken String?
+  computedAt   DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

@@ -41,6 +41,7 @@ beforeEach(() => {
     userId: "u1",
     timezone: "Europe/Paris",
     stale: false,
+    pendingToken: null,
     computedAt: new Date(),
   });
   prismaMock.userStatsState.updateMany.mockResolvedValue({ count: 1 });
@@ -78,9 +79,9 @@ describe("refreshUserStatsForRange", () => {
     }
     // 3 tables × (delete + insert)
     expect(prismaMock.$executeRaw).toHaveBeenCalledTimes(3);
-    expect(prismaMock.userStatsState.update).toHaveBeenCalledWith({
-      where: { userId: "u1" },
-      data: { stale: false, computedAt: expect.any(Date) },
+    expect(prismaMock.userStatsState.updateMany).toHaveBeenCalledWith({
+      where: { userId: "u1", stale: false },
+      data: { computedAt: expect.any(Date) },
     });
   });
 
@@ -130,7 +131,6 @@ describe("refreshUserStatsForRange", () => {
       where: { userId: "u1" },
     });
     expect(prismaMock.userStatsState.upsert).toHaveBeenCalled();
-    expect(prismaMock.userStatsState.update).not.toHaveBeenCalled();
   });
 
   it("reconstruit tout si le fuseau de l'état diffère", async () => {
@@ -138,6 +138,7 @@ describe("refreshUserStatsForRange", () => {
       userId: "u1",
       timezone: "UTC",
       stale: false,
+      pendingToken: null,
       computedAt: new Date(),
     });
 
@@ -152,6 +153,79 @@ describe("refreshUserStatsForRange", () => {
       where: { userId: "u1" },
     });
     expect(prismaMock.userStatsState.upsert).toHaveBeenCalled();
+  });
+
+  it("reconstruit tout si l'état est stale sans jeton courant", async () => {
+    prismaMock.userStatsState.findUnique.mockResolvedValue({
+      userId: "u1",
+      timezone: "Europe/Paris",
+      stale: true,
+      pendingToken: null,
+      computedAt: new Date(),
+    });
+
+    await refreshUserStatsForRange(
+      "u1",
+      new Date("2026-10-27T00:00:00Z"),
+      new Date("2026-10-28T00:00:00Z"),
+    );
+
+    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+    expect(prismaMock.userDailyStat.deleteMany).toHaveBeenCalledWith({
+      where: { userId: "u1" },
+    });
+    expect(prismaMock.userStatsState.upsert).toHaveBeenCalled();
+  });
+
+  it("rafraîchit en incrémental si le jeton correspond au claim", async () => {
+    prismaMock.userStatsState.findUnique.mockResolvedValue({
+      userId: "u1",
+      timezone: "Europe/Paris",
+      stale: true,
+      pendingToken: "tok-1",
+      computedAt: new Date(),
+    });
+    prismaMock.$queryRaw.mockResolvedValue([{ day: "2026-10-27" }]);
+
+    await refreshUserStatsForRange(
+      "u1",
+      new Date("2026-10-27T00:00:00Z"),
+      new Date("2026-10-28T00:00:00Z"),
+      "tok-1",
+    );
+
+    expect(prismaMock.$queryRaw).toHaveBeenCalled();
+    expect(prismaMock.userStatsState.updateMany).toHaveBeenCalledWith({
+      where: { userId: "u1", stale: true, pendingToken: "tok-1" },
+      data: {
+        stale: false,
+        pendingToken: null,
+        computedAt: expect.any(Date),
+      },
+    });
+    expect(prismaMock.userStatsState.upsert).not.toHaveBeenCalled();
+  });
+
+  it("ne marque pas frais si le jeton a été perdu", async () => {
+    prismaMock.userStatsState.findUnique.mockResolvedValue({
+      userId: "u1",
+      timezone: "Europe/Paris",
+      stale: true,
+      pendingToken: null,
+      computedAt: new Date(),
+    });
+
+    await refreshUserStatsForRange(
+      "u1",
+      new Date("2026-10-27T00:00:00Z"),
+      new Date("2026-10-28T00:00:00Z"),
+      "tok-1",
+    );
+
+    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    expect(prismaMock.userStatsState.updateMany).not.toHaveBeenCalled();
+    expect(prismaMock.userStatsState.upsert).not.toHaveBeenCalled();
   });
 });
 
@@ -176,11 +250,13 @@ describe("refreshUserStats (complet)", () => {
         userId: "u1",
         timezone: "Europe/Paris",
         stale: false,
+        pendingToken: null,
         computedAt: expect.any(Date),
       },
       update: {
         timezone: "Europe/Paris",
         stale: false,
+        pendingToken: null,
         computedAt: expect.any(Date),
       },
     });
@@ -214,24 +290,30 @@ describe("aggregatesAreFresh", () => {
 });
 
 describe("beginUserStatsUpdate", () => {
-  it("retourne true et marque stale si l'état était frais", async () => {
-    await expect(beginUserStatsUpdate("u1")).resolves.toBe(true);
+  it("retourne un jeton et marque stale si l'état était frais", async () => {
+    const token = await beginUserStatsUpdate("u1");
+    expect(token).toEqual(expect.any(String));
     expect(prismaMock.userStatsState.updateMany).toHaveBeenCalledTimes(1);
     expect(prismaMock.userStatsState.updateMany).toHaveBeenCalledWith({
-      where: { userId: "u1", timezone: "Europe/Paris", stale: false },
-      data: { stale: true },
+      where: {
+        userId: "u1",
+        timezone: "Europe/Paris",
+        stale: false,
+        pendingToken: null,
+      },
+      data: { stale: true, pendingToken: token },
     });
   });
 
-  it("retourne false et force stale si l'état n'était pas frais", async () => {
+  it("retourne null et force stale sans jeton si l'état n'était pas frais", async () => {
     prismaMock.userStatsState.updateMany
       .mockResolvedValueOnce({ count: 0 })
       .mockResolvedValueOnce({ count: 1 });
-    await expect(beginUserStatsUpdate("u1")).resolves.toBe(false);
+    await expect(beginUserStatsUpdate("u1")).resolves.toBeNull();
     expect(prismaMock.userStatsState.updateMany).toHaveBeenCalledTimes(2);
     expect(prismaMock.userStatsState.updateMany).toHaveBeenLastCalledWith({
       where: { userId: "u1" },
-      data: { stale: true },
+      data: { stale: true, pendingToken: null },
     });
   });
 });

@@ -11,6 +11,7 @@ import {
   refreshUserStatsForRange,
 } from "../stats/daily-store";
 import type { RawPlay } from "../sources/types";
+import { withLock } from "../lock";
 import { buildDedupKey } from "./dedup";
 
 /** Piste résolue : identifiant + durée (pour la règle des 3/4). */
@@ -77,7 +78,16 @@ export async function ingestPlays(
   onProgress?: IngestProgressHandler,
 ): Promise<IngestResult> {
   if (plays.length === 0) return { total: 0, inserted: 0, skipped: 0 };
+  return withLock(`stats:${userId}`, () =>
+    ingestPlaysLocked(userId, plays, onProgress),
+  );
+}
 
+async function ingestPlaysLocked(
+  userId: string,
+  plays: RawPlay[],
+  onProgress?: IngestProgressHandler,
+): Promise<IngestResult> {
   const ratio = await getMinListenRatio();
 
   const artistByName = new Map<string, string>();
@@ -463,99 +473,104 @@ export async function ingestPlays(
     });
   }
 
-  let minPlayedAt: Date | null = null;
-  let maxPlayedAt: Date | null = null;
-  let canIncrement: boolean | null = null;
+  try {
+    let minPlayedAt: Date | null = null;
+    let maxPlayedAt: Date | null = null;
+    let canIncrement: string | null | undefined = undefined;
 
-  for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
-    const chunk = rows.slice(i, i + CHUNK_SIZE);
-    const keys = chunk.map((r) => r.dedupKey);
-    const existing = await prisma.play.findMany({
-      where: { userId, dedupKey: { in: keys } },
-      select: { dedupKey: true },
-    });
-    const existingKeys = new Set(existing.map((e) => e.dedupKey));
-    const fresh = chunk.filter((r) => !existingKeys.has(r.dedupKey));
-    if (fresh.length === 0) continue;
+    for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+      const chunk = rows.slice(i, i + CHUNK_SIZE);
+      const keys = chunk.map((r) => r.dedupKey);
+      const existing = await prisma.play.findMany({
+        where: { userId, dedupKey: { in: keys } },
+        select: { dedupKey: true },
+      });
+      const existingKeys = new Set(existing.map((e) => e.dedupKey));
+      const fresh = chunk.filter((r) => !existingKeys.has(r.dedupKey));
+      if (fresh.length === 0) continue;
 
-    // Plage d'écoutes réellement nouvelles : sert à ne recalculer que les
-    // jours locaux concernés dans les agrégats matérialisés.
-    for (const row of fresh) {
-      if (!minPlayedAt || row.playedAt < minPlayedAt)
-        minPlayedAt = row.playedAt;
-      if (!maxPlayedAt || row.playedAt > maxPlayedAt)
-        maxPlayedAt = row.playedAt;
-    }
-
-    // Marque les agrégats `stale` avant d'insérer : si le processus s'arrête
-    // avant le rafraîchissement, les lectures retomberont sur `Play`.
-    if (canIncrement === null) {
-      canIncrement = await beginUserStatsUpdate(userId);
-    }
-
-    try {
-      const result = await prisma.play.createMany({ data: fresh });
-      inserted += result.count;
-    } catch (error) {
-      if (!isUniqueViolation(error)) throw error;
-      // Course avec une autre synchro/import : on insère ligne par ligne en
-      // ignorant les doublons déjà créés (idempotent) plutôt que d'avorter.
+      // Plage d'écoutes réellement nouvelles : sert à ne recalculer que les
+      // jours locaux concernés dans les agrégats matérialisés.
       for (const row of fresh) {
-        try {
-          await prisma.play.create({ data: row });
-          inserted += 1;
-        } catch (rowError) {
-          if (!isUniqueViolation(rowError)) throw rowError;
+        if (!minPlayedAt || row.playedAt < minPlayedAt)
+          minPlayedAt = row.playedAt;
+        if (!maxPlayedAt || row.playedAt > maxPlayedAt)
+          maxPlayedAt = row.playedAt;
+      }
+
+      // Marque les agrégats `stale` avant d'insérer : si le processus s'arrête
+      // avant le rafraîchissement, les lectures retomberont sur `Play`.
+      if (canIncrement === undefined) {
+        canIncrement = await beginUserStatsUpdate(userId);
+      }
+
+      try {
+        const result = await prisma.play.createMany({ data: fresh });
+        inserted += result.count;
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        // Course avec une autre synchro/import : on insère ligne par ligne en
+        // ignorant les doublons déjà créés (idempotent) plutôt que d'avorter.
+        for (const row of fresh) {
+          try {
+            await prisma.play.create({ data: row });
+            inserted += 1;
+          } catch (rowError) {
+            if (!isUniqueViolation(rowError)) throw rowError;
+          }
         }
       }
     }
-  }
 
-  if (onProgress) {
-    await onProgress({
-      processed: plays.length,
-      total: plays.length,
-      inserted,
-    });
-  }
+    if (onProgress) {
+      await onProgress({
+        processed: plays.length,
+        total: plays.length,
+        inserted,
+      });
+    }
 
-  // Agrégats matérialisés : recalcule uniquement les jours couverts par les
-  // nouvelles écoutes (une sync courante ne touche généralement qu'un jour).
-  // Le cache est invalidé dans tous les cas : les genres d'artistes peuvent
-  // avoir été rafraîchis pendant la résolution.
-  if (minPlayedAt && maxPlayedAt) {
-    try {
-      // Incrémental uniquement si l'état était frais avant la mutation et si
-      // le fuseau n'a pas changé ; sinon reconstruction complète.
-      if (canIncrement) {
-        await refreshUserStatsForRange(
-          userId,
-          minPlayedAt,
-          new Date(maxPlayedAt.getTime() + 1),
-        );
-      } else {
-        await refreshUserStats(userId);
-      }
-    } catch (error) {
-      // Les écoutes sont déjà insérées : un échec du rafraîchissement ne doit
-      // pas laisser des agrégats partiels. On tente une reconstruction
-      // complète de l'utilisateur avant de propager l'erreur.
-      console.error(
-        "[ingest] rafraîchissement échoué, reconstruction complète",
-        error,
-      );
+    // Agrégats matérialisés : recalcule uniquement les jours couverts par les
+    // nouvelles écoutes (une sync courante ne touche généralement qu'un jour).
+    // Le cache est invalidé dans tous les cas : les genres d'artistes peuvent
+    // avoir été rafraîchis pendant la résolution.
+    if (minPlayedAt && maxPlayedAt) {
       try {
-        await refreshUserStats(userId);
-      } catch (fullError) {
-        // Dernier recours : on supprime les agrégats de l'utilisateur pour que
-        // les lectures retombent sur les écoutes brutes plutôt que d'afficher
-        // des chiffres périmés.
-        await dropUserStats(userId).catch(() => undefined);
-        throw fullError;
+        // Incrémental uniquement si l'état était frais avant la mutation et si
+        // le fuseau n'a pas changé ; sinon reconstruction complète.
+        if (canIncrement) {
+          await refreshUserStatsForRange(
+            userId,
+            minPlayedAt,
+            new Date(maxPlayedAt.getTime() + 1),
+            canIncrement,
+          );
+        } else {
+          await refreshUserStats(userId);
+        }
+      } catch (error) {
+        // Les écoutes sont déjà insérées : un échec du rafraîchissement ne doit
+        // pas laisser des agrégats partiels. On tente une reconstruction
+        // complète de l'utilisateur avant de propager l'erreur.
+        console.error(
+          "[ingest] rafraîchissement échoué, reconstruction complète",
+          error,
+        );
+        try {
+          await refreshUserStats(userId);
+        } catch (fullError) {
+          // Dernier recours : on supprime les agrégats de l'utilisateur pour que
+          // les lectures retombent sur les écoutes brutes plutôt que d'afficher
+          // des chiffres périmés.
+          await dropUserStats(userId).catch(() => undefined);
+          throw fullError;
+        }
       }
     }
+  } finally {
+    // Invalide le cache même en cas d'échec après insertion partielle.
+    invalidateUserStats(userId);
   }
-  invalidateUserStats(userId);
 
   return { total: rows.length, inserted, skipped: rows.length - inserted };
 }

@@ -35,13 +35,17 @@ afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function runEntrypoint(dir: string) {
+function runEntrypoint(dir: string, extraEnv: Record<string, string> = {}) {
+  const env: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH ?? "",
+    PRISMA_CLI_DIR: dir,
+    PORT: "3000",
+    NODE_ENV: "test",
+    ...extraEnv,
+  };
   return spawnSync("sh", [SCRIPT], {
-    env: {
-      ...process.env,
-      PRISMA_CLI_DIR: dir,
-      PORT: "3000",
-    },
+    cwd: dir,
+    env,
     encoding: "utf8",
   });
 }
@@ -67,5 +71,29 @@ describe("docker-entrypoint.sh", () => {
     expect(calls).toContain("migrate diff");
     expect(calls).not.toContain("db push");
     expect(calls).not.toContain("migrate resolve");
+  });
+
+  it("ne passe pas DATABASE_URL en argument de psql/pg_dump", () => {
+    const { dir, log } = setupFakePrisma({ deployExit: 0, drift: false });
+    dirs.push(dir);
+    fs.writeFileSync(path.join(dir, "server.js"), "process.exit(0);\n");
+    const bin = path.join(dir, "fakebin");
+    fs.mkdirSync(bin, { recursive: true });
+    const psqlLog = path.join(dir, "psql.log");
+    fs.writeFileSync(
+      path.join(bin, "psql"),
+      `#!/bin/sh\necho "$@" >> "${psqlLog}"\necho "f"\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const result = runEntrypoint(dir, {
+      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      DATABASE_URL: "postgresql://statisfy:SUPERSECRET@localhost:5432/statisfy",
+    });
+    expect(result.status).toBe(0);
+    const calls = fs.readFileSync(psqlLog, "utf8");
+    expect(calls).toContain("-tAc");
+    expect(calls).not.toContain("SUPERSECRET");
+    expect(calls).not.toContain("postgresql://");
+    expect(fs.readFileSync(log, "utf8")).toContain("migrate deploy");
   });
 });

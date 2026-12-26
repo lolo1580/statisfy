@@ -4,12 +4,39 @@ set -e
 # Répertoire du CLI Prisma isolé (surchargeable pour les tests).
 PRISMA_CLI_DIR="${PRISMA_CLI_DIR:-/app/prisma-cli}"
 
+# Convertit DATABASE_URL en variables libpq pour ne pas exposer le mot de passe
+# dans les arguments de pg_dump/psql (visibles dans /proc/<pid>/cmdline).
+if [ -n "${DATABASE_URL:-}" ] && command -v node >/dev/null 2>&1; then
+  eval "$(node <<'NODE'
+const raw = process.env.DATABASE_URL || "";
+try {
+  const u = new URL(raw);
+  const quote = (value) => "'" + String(value).replace(/'/g, "'\\''") + "'";
+  const entries = {
+    PGHOST: u.hostname,
+    PGPORT: u.port || "5432",
+    PGUSER: decodeURIComponent(u.username),
+    PGPASSWORD: decodeURIComponent(u.password),
+    PGDATABASE: decodeURIComponent(u.pathname.replace(/^\//, "")),
+  };
+  const sslmode = u.searchParams.get("sslmode");
+  if (sslmode) entries.PGSSLMODE = sslmode;
+  for (const [key, value] of Object.entries(entries)) {
+    if (value) console.log(`export ${key}=${quote(value)}`);
+  }
+} catch {
+  // DATABASE_URL invalide : les commandes PostgreSQL échoueront explicitement.
+}
+NODE
+)"
+fi
+
 # Sauvegarde de sécurité avant les migrations (qui peuvent modifier le schéma).
 # Best-effort : on ignore l'échec (base pas encore joignable, etc.). On conserve
 # les 3 dernières copies.
 if [ -n "${DATABASE_URL:-}" ] && [ -d /backups ] && command -v pg_dump >/dev/null 2>&1; then
   stamp=$(date +%Y%m%dT%H%M%S)
-  pg_dump --dbname "$DATABASE_URL" --format custom --no-owner --no-privileges \
+  pg_dump --format custom --no-owner --no-privileges \
     --file "/backups/statisfy-pre-push-$stamp.dump" 2>/dev/null \
     || rm -f "/backups/statisfy-pre-push-$stamp.dump"
   ls -1t /backups/statisfy-pre-push-*.dump 2>/dev/null | tail -n +4 | while read -r old; do
@@ -27,15 +54,15 @@ echo "→ Application des migrations de base de données…"
   # `_prisma_migrations`. On enregistre la baseline (schéma de la release
   # précédente) comme appliquée, puis on déploie les migrations suivantes.
   if [ -n "${DATABASE_URL:-}" ] && command -v psql >/dev/null 2>&1; then
-    has_user=$(psql "$DATABASE_URL" -tAc "select to_regclass('public.\"User\"') is not null" 2>/dev/null || echo "f")
-    has_history=$(psql "$DATABASE_URL" -tAc "select to_regclass('public._prisma_migrations') is not null" 2>/dev/null || echo "f")
+    has_user=$(psql -tAc "select to_regclass('public.\"User\"') is not null" 2>/dev/null || echo "f")
+    has_history=$(psql -tAc "select to_regclass('public._prisma_migrations') is not null" 2>/dev/null || echo "f")
     if [ "$has_user" = "t" ] && [ "$has_history" != "t" ]; then
       echo "  Base existante sans historique : baseline de la migration initiale."
       ./node_modules/.bin/prisma migrate resolve --applied 20250101000000_init >/dev/null 2>&1 || true
 
       # Base déjà à jour via `db push` (dernière colonne de la migration
       # présente) : on marque aussi cette migration comme appliquée.
-      has_new=$(psql "$DATABASE_URL" -tAc "select count(*) from information_schema.columns where table_schema='public' and table_name='User' and column_name='profileShareToken'" 2>/dev/null || echo "0")
+      has_new=$(psql -tAc "select count(*) from information_schema.columns where table_schema='public' and table_name='User' and column_name='profileShareToken'" 2>/dev/null || echo "0")
       if [ "$has_new" = "1" ]; then
         ./node_modules/.bin/prisma migrate resolve --applied 20261025000000_play_metadata_and_shares >/dev/null 2>&1 || true
       fi
@@ -81,7 +108,7 @@ echo "→ Vérification des agrégats quotidiens…"
 if [ -n "${DATABASE_URL:-}" ] && command -v psql >/dev/null 2>&1; then
   # Vérifie la cohérence globale des trois tables avec les écoutes brutes.
   # Un écart (table partielle, jour manquant, doublon) déclenche le backfill.
-  if ! daily_rows=$(psql "$DATABASE_URL" -tAc 'select
+  if ! daily_rows=$(psql -tAc 'select
     (select count(*) from "Play" where "counted") <> (select coalesce(sum("plays"), 0) from "UserDailyStat")
     or (select coalesce(sum("msPlayed"), 0) from "Play" where "counted") <> (select coalesce(sum("msPlayed"), 0) from "UserDailyStat")
     or (select count(*) from "Play" where "counted") <> (select coalesce(sum("plays"), 0) from "UserArtistDailyStat")
@@ -100,7 +127,7 @@ if [ -n "${DATABASE_URL:-}" ] && command -v psql >/dev/null 2>&1; then
   fi
   if [ "$daily_rows" = "t" ]; then
     echo "  Reconstruction initiale des agrégats (base existante)…"
-    if ! psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$PRISMA_CLI_DIR/prisma/backfill-daily-stats.sql"; then
+    if ! psql -v ON_ERROR_STOP=1 -q -f "$PRISMA_CLI_DIR/prisma/backfill-daily-stats.sql"; then
       echo "⚠ Backfill des agrégats impossible (repli sur les écoutes brutes)."
     fi
   elif [ "$daily_rows" = "skip" ]; then

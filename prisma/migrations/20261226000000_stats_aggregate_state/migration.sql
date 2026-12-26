@@ -4,10 +4,14 @@ CREATE TABLE IF NOT EXISTS "UserStatsState" (
     "userId" TEXT NOT NULL,
     "timezone" TEXT NOT NULL,
     "stale" BOOLEAN NOT NULL DEFAULT false,
+    "pendingToken" TEXT,
     "computedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "UserStatsState_pkey" PRIMARY KEY ("userId")
 );
+
+ALTER TABLE "UserStatsState"
+  ADD COLUMN IF NOT EXISTS "pendingToken" TEXT;
 
 DO $$
 BEGIN
