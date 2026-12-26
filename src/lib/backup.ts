@@ -64,22 +64,81 @@ export function listBackupFiles(): BackupFile[] {
 export type Snapshot = { file: string; dispose: () => void };
 
 /**
+ * Convertit `DATABASE_URL` en variables d'environnement libpq. Le mot de passe
+ * ne transite ainsi ni par les arguments de commande ni dans le message
+ * d'erreur d'`execFile` en cas d'échec.
+ */
+function parseDatabaseUrl(raw: string): { env: NodeJS.ProcessEnv } {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error("DATABASE_URL invalide ou manquant.");
+  }
+  if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
+    throw new Error("DATABASE_URL invalide ou manquant.");
+  }
+  const database = parsed.pathname.replace(/^\//, "");
+  if (!parsed.hostname || !database) {
+    throw new Error("DATABASE_URL invalide ou manquant.");
+  }
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    PGHOST: parsed.hostname,
+    PGPORT: parsed.port || "5432",
+    PGUSER: decodeURIComponent(parsed.username),
+    PGDATABASE: decodeURIComponent(database),
+  };
+  if (parsed.password) {
+    env.PGPASSWORD = decodeURIComponent(parsed.password);
+  }
+  const sslmode = parsed.searchParams.get("sslmode");
+  if (sslmode) env.PGSSLMODE = sslmode;
+  return { env };
+}
+
+/**
+ * Exécute un binaire PostgreSQL en masquant toute erreur : le message
+ * d'`execFile` contient la commande complète, donc potentiellement l'URL et
+ * son mot de passe.
+ */
+async function runPg(
+  program: "pg_dump" | "pg_restore",
+  args: string[],
+  env?: NodeJS.ProcessEnv,
+): Promise<void> {
+  try {
+    await execFileAsync(program, args, {
+      maxBuffer: 32 * 1024 * 1024,
+      ...(env ? { env } : {}),
+    });
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    throw new Error(
+      `${program} a échoué (code ${typeof code === "number" || typeof code === "string" ? code : "inconnu"}).`,
+    );
+  }
+}
+
+function databaseEnv(): NodeJS.ProcessEnv {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL est manquant.");
+  return parseDatabaseUrl(url).env;
+}
+
+/**
  * Produit un dump PostgreSQL cohérent de la base vers `target` (format
  * personnalisé `pg_dump`, restaurable avec `pg_restore`).
  *
  * `pg_dump` doit être disponible dans le `PATH` (paquet `postgresql-client`).
- * La connexion est passée via `DATABASE_URL` : aucun shell n'est invoqué, donc
- * le mot de passe ou les caractères spéciaux de l'URL ne posent pas de problème.
+ * La connexion passe par l'environnement (`PGHOST`, `PGUSER`, `PGPASSWORD`…).
  */
 async function dumpDatabase(target: string): Promise<void> {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL est manquant.");
+  const env = databaseEnv();
   try {
-    await execFileAsync(
+    await runPg(
       "pg_dump",
       [
-        "--dbname",
-        url,
         "--format",
         "custom",
         "--no-owner",
@@ -87,13 +146,11 @@ async function dumpDatabase(target: string): Promise<void> {
         "--file",
         target,
       ],
-      { maxBuffer: 16 * 1024 * 1024 },
+      env,
     );
     // Vérifie que le dump est lisible (table des matières) : un dump tronqué ou
     // corrompu est détecté immédiatement, avant d'écraser une bonne sauvegarde.
-    await execFileAsync("pg_restore", ["--list", target], {
-      maxBuffer: 16 * 1024 * 1024,
-    });
+    await runPg("pg_restore", ["--list", target]);
   } catch (error) {
     // Ne pas laisser un dump partiel derrière soi (pg_dump crée le fichier tôt).
     fs.rmSync(/*turbopackIgnore: true*/ target, { force: true });
@@ -178,16 +235,13 @@ export async function runBackup(): Promise<BackupResult> {
  * tout dans une **transaction unique** : en cas d'erreur, rien n'est modifié.
  */
 export async function restoreDatabase(dumpFile: string): Promise<void> {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL est manquant.");
+  const env = databaseEnv();
   if (!fs.existsSync(/*turbopackIgnore: true*/ dumpFile)) {
     throw new Error("Fichier de sauvegarde introuvable.");
   }
-  await execFileAsync(
+  await runPg(
     "pg_restore",
     [
-      "--dbname",
-      url,
       "--clean",
       "--if-exists",
       "--no-owner",
@@ -196,6 +250,6 @@ export async function restoreDatabase(dumpFile: string): Promise<void> {
       "--single-transaction",
       dumpFile,
     ],
-    { maxBuffer: 32 * 1024 * 1024 },
+    env,
   );
 }
