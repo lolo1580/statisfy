@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "../auth/dal";
 import { getI18n } from "@/i18n/server";
+import { assertNotLinkLocalTarget } from "../net";
 import {
   getWebhookConfig,
   isWebhookUrl,
@@ -26,12 +27,22 @@ export async function saveWebhook(
   if (!user.isAdmin) return { error: t("err.forbidden") };
 
   const url = String(formData.get("url") ?? "").trim();
-  const secret = String(formData.get("secret") ?? "").trim();
-  if (url && !isWebhookUrl(url)) return { error: t("admin.webhookInvalidUrl") };
-  if (secret.length > 200) {
+  const providedSecret = String(formData.get("secret") ?? "").trim();
+  if (url) {
+    if (!isWebhookUrl(url)) return { error: t("admin.webhookInvalidUrl") };
+    try {
+      await assertNotLinkLocalTarget(url);
+    } catch {
+      return { error: t("admin.webhookInvalidUrl") };
+    }
+  }
+  if (providedSecret.length > 200) {
     return { error: t("admin.webhookSecretTooLong") };
   }
 
+  const existing = await getWebhookConfig();
+  // Champ secret vide = conserver le secret déjà enregistré ; URL vide = tout effacer.
+  const secret = url ? providedSecret || existing.secret : "";
   await saveWebhookConfig({ url, secret });
   revalidatePath("/admin/instance");
   return {

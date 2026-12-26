@@ -71,12 +71,12 @@ export async function authorizeStatsRequest(
     request.headers.get("x-forwarded-for"),
     request.headers.get("x-real-ip"),
   );
-  // `pickClientIp` renvoie « local » quand l'IP n'est pas déterminable. On ne
-  // crée alors **pas** de seau commun : tous les clients anonymes partageraient
-  // la même limite, ce qui transformerait une protection par IP en blocage
-  // global (cf. `auth/rate-limit.ts`).
+  // `pickClientIp` renvoie « local » quand l'IP n'est pas déterminable : on
+  // applique un seau de repli borné (plafond global plus large) pour ne jamais
+  // laisser l'énumération de jetons sans limite.
   const ip = rawIp === "local" ? null : rawIp;
-  if (ip && !takeToken(`stats-api:ip:${ip}`, RATE_LIMIT, RATE_WINDOW_MS)) {
+  const limitKey = ip ? `stats-api:ip:${ip}` : "stats-api:local";
+  if (!takeToken(limitKey, ip ? RATE_LIMIT : RATE_LIMIT * 10, RATE_WINDOW_MS)) {
     return { response: statsRateLimited(request) };
   }
 

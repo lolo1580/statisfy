@@ -98,7 +98,8 @@ async function ingestPlaysLocked(
   const trackByExt = new Map<string, TrackRef>();
 
   async function resolveArtist(play: RawPlay): Promise<string> {
-    const ext = play.externalArtistId;
+    const isImport = play.origin === "import";
+    const ext = isImport ? undefined : play.externalArtistId;
     if (ext) {
       const cached = artistByExt.get(ext);
       if (cached) return cached;
@@ -127,10 +128,11 @@ async function ingestPlaysLocked(
         record = await prisma.artist.create({
           data: {
             name,
-            imageUrl: play.artistImageUrl ?? null,
-            genres: play.genres?.length
-              ? JSON.stringify([...new Set(play.genres)])
-              : null,
+            imageUrl: isImport ? null : (play.artistImageUrl ?? null),
+            genres:
+              !isImport && play.genres?.length
+                ? JSON.stringify([...new Set(play.genres)])
+                : null,
           },
         });
       } catch (error) {
@@ -141,8 +143,8 @@ async function ingestPlaysLocked(
         if (!record) throw error;
       }
     } else if (
-      play.genres?.length ||
-      (play.artistImageUrl && !record.imageUrl)
+      !isImport &&
+      (play.genres?.length || (play.artistImageUrl && !record.imageUrl))
     ) {
       record = await prisma.artist.update({
         where: { id: record.id },
@@ -176,7 +178,8 @@ async function ingestPlaysLocked(
     artistId: string,
   ): Promise<string | null> {
     if (!play.albumName) return null;
-    const ext = play.externalAlbumId;
+    const isImport = play.origin === "import";
+    const ext = isImport ? undefined : play.externalAlbumId;
     if (ext) {
       const cached = albumByExt.get(ext);
       if (cached) return cached;
@@ -209,7 +212,7 @@ async function ingestPlaysLocked(
           data: {
             artistId,
             name: play.albumName,
-            imageUrl: play.imageUrl ?? null,
+            imageUrl: isImport ? null : (play.imageUrl ?? null),
           },
           select: { id: true, imageUrl: true },
         });
@@ -246,7 +249,8 @@ async function ingestPlaysLocked(
     artistId: string,
     albumId: string | null,
   ): Promise<TrackRef> {
-    const ext = play.externalTrackId;
+    const isImport = play.origin === "import";
+    const ext = isImport ? undefined : play.externalTrackId;
     if (ext) {
       const cached = trackByExt.get(ext);
       if (cached) return cached;
@@ -288,8 +292,8 @@ async function ingestPlaysLocked(
           albumId,
           name: play.trackName,
           durationMs: play.durationMs ?? null,
-          imageUrl: play.imageUrl ?? null,
-          isrc: play.isrc ?? null,
+          imageUrl: isImport ? null : (play.imageUrl ?? null),
+          isrc: isImport ? null : (play.isrc ?? null),
         },
         select: { id: true, durationMs: true },
       });
@@ -322,11 +326,13 @@ async function ingestPlaysLocked(
     ...new Set(values.filter((v): v is string => Boolean(v))),
   ];
   const extIds = distinct(
-    plays.flatMap((p) => [
-      p.externalArtistId,
-      p.externalAlbumId,
-      p.externalTrackId,
-    ]),
+    plays
+      .filter((p) => p.origin !== "import")
+      .flatMap((p) => [
+        p.externalArtistId,
+        p.externalAlbumId,
+        p.externalTrackId,
+      ]),
   );
   const albumNames = distinct(plays.map((p) => p.albumName?.trim()));
   const trackNames = distinct(plays.map((p) => p.trackName?.trim()));

@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/lib/auth/dal";
+import { requireAdmin } from "@/lib/auth/dal";
 import { listBackupFiles } from "@/lib/backup";
 import {
   SETTING_ALLOW_REGISTRATION,
@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
 /** Réglages de l'instance : inscriptions, export et restauration de la base. */
 export default async function AdminInstancePage() {
   const { locale, t } = await getI18n();
-  const user = await getCurrentUser();
+  const user = await requireAdmin();
   const registrationStored = await getSetting(SETTING_ALLOW_REGISTRATION);
   const registrationEnabled =
     registrationStored === null
@@ -128,7 +128,7 @@ export default async function AdminInstancePage() {
           title={t("admin.webhookTitle")}
           subtitle={t("admin.webhookSubtitle")}
         />
-        <WebhookForm url={webhook.url} secret={webhook.secret} />
+        <WebhookForm url={webhook.url} hasSecret={Boolean(webhook.secret)} />
       </Card>
 
       <Card>

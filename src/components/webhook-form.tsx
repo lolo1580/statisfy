@@ -13,7 +13,13 @@ import { Feedback, inputClass } from "@/components/form-ui";
  * Réglage du webhook d'instance : URL, secret de signature et test.
  * Le test utilise toujours la configuration **enregistrée**.
  */
-export function WebhookForm({ url, secret }: { url: string; secret: string }) {
+export function WebhookForm({
+  url,
+  hasSecret,
+}: {
+  url: string;
+  hasSecret: boolean;
+}) {
   const { t } = useI18n();
   const [saveState, saveAction, saving] = useActionState<
     WebhookState,
@@ -42,7 +48,8 @@ export function WebhookForm({ url, secret }: { url: string; secret: string }) {
           <input
             type="password"
             name="secret"
-            defaultValue={secret}
+            defaultValue=""
+            placeholder={hasSecret ? "••••••••" : ""}
             autoComplete="off"
             className={inputClass}
           />

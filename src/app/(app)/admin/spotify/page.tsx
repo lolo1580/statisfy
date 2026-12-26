@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/lib/auth/dal";
+import { requireAdmin } from "@/lib/auth/dal";
 import { prisma } from "@/lib/db";
 import { SpotifyRequests } from "@/components/spotify-requests";
 
@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /** Validation des demandes d'accès à l'API Spotify. */
 export default async function AdminSpotifyPage() {
-  const user = await getCurrentUser();
+  const user = await requireAdmin();
 
   const users = await prisma.user.findMany({
     orderBy: { createdAt: "asc" },

@@ -42,7 +42,11 @@ third-party services (Spotify, OpenObserve, PostgreSQL), and social engineering.
 
 - Generate fresh secrets with `openssl rand -base64 32` (`SESSION_SECRET`,
   `CREDENTIALS_KEY`) and never reuse the examples from `.env.example`.
-- Serve the instance over HTTPS and keep `TRUST_PROXY_HEADERS` consistent with
-  your reverse proxy (otherwise rate limiting falls back to per-account keys).
+- Serve the instance over HTTPS and set `TRUST_PROXY_HEADERS=true` only behind
+  a reverse proxy you control that overwrites `X-Forwarded-For`. By default
+  proxy headers are ignored and rate limiting uses account/e-mail keys, share
+  tokens, or a bounded per-instance fallback bucket. The in-memory limiter is
+  fail-closed at capacity (a flood of distinct keys can temporarily refuse new
+  keys until their window expires).
 - Close public registrations (`ALLOW_REGISTRATION=false`) on private instances.
 - Keep automatic backups enabled and test a restore from time to time.

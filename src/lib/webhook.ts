@@ -2,7 +2,9 @@ import "server-only";
 
 import crypto from "node:crypto";
 import { prisma } from "./db";
+import { decryptJson, encryptJson } from "./crypto";
 import { logEvent } from "./log";
+import { postNotLinkLocalTarget } from "./net";
 import { getSetting, setSetting } from "./settings";
 
 /**
@@ -52,17 +54,29 @@ export function isWebhookUrl(value: string): boolean {
 }
 
 export async function getWebhookConfig(): Promise<WebhookConfig> {
-  const [url, secret] = await Promise.all([
+  const [url, rawSecret] = await Promise.all([
     getSetting(SETTING_WEBHOOK_URL),
     getSetting(SETTING_WEBHOOK_SECRET),
   ]);
-  return { url: url ?? "", secret: secret ?? "" };
+  let secret = rawSecret ?? "";
+  if (secret.startsWith("v1.")) {
+    try {
+      const decrypted = decryptJson<string>(secret);
+      secret = typeof decrypted === "string" ? decrypted : "";
+    } catch {
+      // Secret legacy en clair préfixé « v1. » : on conserve la valeur brute.
+    }
+  }
+  return { url: url ?? "", secret };
 }
 
 export async function saveWebhookConfig(config: WebhookConfig): Promise<void> {
   await Promise.all([
     setSetting(SETTING_WEBHOOK_URL, config.url),
-    setSetting(SETTING_WEBHOOK_SECRET, config.secret),
+    setSetting(
+      SETTING_WEBHOOK_SECRET,
+      config.secret ? encryptJson(config.secret) : "",
+    ),
   ]);
 }
 
@@ -164,13 +178,11 @@ export async function sendWebhook(
       payload,
       config.secret,
     );
-    const response = await fetch(config.url, {
-      method: "POST",
+    // Requête épinglée sur l'IP validée, sans redirection suivie.
+    const response = await postNotLinkLocalTarget(config.url, {
       headers,
       body,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      redirect: "follow",
-      cache: "no-store",
+      timeoutMs: TIMEOUT_MS,
     });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);

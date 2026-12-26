@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseSpotifyHistory } from "@/lib/sources/importer";
 
 describe("parseSpotifyHistory", () => {
-  it("marque l'origine des écoutes importées comme « import »", () => {
+  it("marque l'origine comme « import » sans faire confiance à un ID Spotify fourni", () => {
     const plays = parseSpotifyHistory(
       JSON.stringify([
         {
@@ -19,7 +19,7 @@ describe("parseSpotifyHistory", () => {
     expect(plays).toHaveLength(1);
     expect(plays[0].provider).toBe("spotify");
     expect(plays[0].origin).toBe("import");
-    expect(plays[0].externalTrackId).toBe("abc");
+    expect(plays[0].externalTrackId).toBeUndefined();
     expect(plays[0].context).toBe("import");
   });
 

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth/dal";
+import { requireAdmin } from "@/lib/auth/dal";
 import { appName, appVersion, syncMinIntervalMs, syncToken } from "@/lib/env";
 import { Card, SectionTitle, StatCard } from "@/components/ui";
 import { getI18n } from "@/i18n/server";
@@ -28,7 +28,7 @@ function humanUptime(seconds: number, t: Translator): string {
 
 /** Vue d'ensemble de l'instance : compteurs, état système, sauvegardes. */
 export default async function AdminOverviewPage() {
-  const user = await getCurrentUser();
+  const user = await requireAdmin();
   const { locale, t } = await getI18n();
   const now = new Date();
 

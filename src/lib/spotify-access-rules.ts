@@ -27,5 +27,7 @@ export function isSpotifyAccessGranted(input: {
 }): boolean {
   if (input.isAdmin) return true;
   if (input.status === SPOTIFY_ACCESS_APPROVED) return true;
+  // Un refus explicite prime sur une éventuelle connexion résiduelle.
+  if (input.status === SPOTIFY_ACCESS_REJECTED) return false;
   return input.hasConnection;
 }

@@ -15,6 +15,8 @@ import {
   getStatsApiUser,
   readStatsToken,
 } from "@/lib/api/public-stats";
+import { authorizeStatsRequest } from "@/lib/api/stats-request";
+import { resetAllTokens } from "@/lib/rate-limit-store";
 
 const NOW = new Date("2026-10-25T12:00:00.000Z");
 
@@ -72,6 +74,33 @@ describe("readStatsToken", () => {
     expect(
       readStatsToken(request("https://statisfy.example/api/public/stats")),
     ).toBeNull();
+  });
+});
+
+describe("authorizeStatsRequest — borne sans IP fiable", () => {
+  it("applique un seau de repli même avec X-Forwarded-For forgé", async () => {
+    resetAllTokens();
+    delete process.env.TRUST_PROXY_HEADERS;
+    try {
+      for (let i = 0; i < 1200; i += 1) {
+        const res = await authorizeStatsRequest(
+          new Request("https://statisfy.example/api/public/stats", {
+            headers: { "x-forwarded-for": `10.0.0.${i % 250}` },
+          }),
+        );
+        expect("response" in res).toBe(true);
+        if ("response" in res) expect(res.response.status).toBe(401);
+      }
+      const limited = await authorizeStatsRequest(
+        new Request("https://statisfy.example/api/public/stats", {
+          headers: { "x-forwarded-for": "203.0.113.99" },
+        }),
+      );
+      expect("response" in limited).toBe(true);
+      if ("response" in limited) expect(limited.response.status).toBe(429);
+    } finally {
+      resetAllTokens();
+    }
   });
 });
 

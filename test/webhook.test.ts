@@ -1,14 +1,52 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { settingsStore, getSettingMock, setSettingMock, postMock } = vi.hoisted(
+  () => {
+    const settingsStore = new Map<string, string>();
+    return {
+      settingsStore,
+      getSettingMock: vi.fn(
+        async (key: string) => settingsStore.get(key) ?? null,
+      ),
+      setSettingMock: vi.fn(async (key: string, value: string) => {
+        settingsStore.set(key, value);
+      }),
+      postMock: vi.fn(),
+    };
+  },
+);
 
 vi.mock("@/lib/db", () => ({ prisma: {} }));
-vi.mock("@/lib/log", () => ({ logEvent: vi.fn() }));
+vi.mock("@/lib/log", () => ({ logEvent: vi.fn(async () => undefined) }));
+vi.mock("@/lib/settings", () => ({
+  getSetting: getSettingMock,
+  setSetting: setSettingMock,
+}));
+vi.mock("@/lib/net", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/net")>();
+  return { ...actual, postNotLinkLocalTarget: postMock };
+});
 
 import {
   buildWebhookRequest,
+  getWebhookConfig,
   isWebhookUrl,
+  saveWebhookConfig,
+  sendWebhook,
   signWebhook,
   type WebhookPayload,
 } from "@/lib/webhook";
+
+beforeEach(() => {
+  settingsStore.clear();
+  getSettingMock.mockClear();
+  setSettingMock.mockClear();
+  postMock.mockReset();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const PAYLOAD: WebhookPayload = {
   event: "sync.completed",
@@ -94,5 +132,75 @@ describe("signWebhook", () => {
 
   it("renvoie null sans secret", () => {
     expect(signWebhook("", "{}")).toBeNull();
+  });
+});
+
+describe("stockage chiffré du secret webhook", () => {
+  it("chiffre le secret au repos et le déchiffre à la lecture", async () => {
+    await saveWebhookConfig({
+      url: "https://example.com/hook",
+      secret: "s3cret",
+    });
+    expect(settingsStore.get("webhook_secret")).toMatch(/^v1\./);
+    expect(settingsStore.get("webhook_secret")).not.toContain("s3cret");
+    await expect(getWebhookConfig()).resolves.toEqual({
+      url: "https://example.com/hook",
+      secret: "s3cret",
+    });
+  });
+
+  it("lit un ancien secret en clair (compatibilité)", async () => {
+    settingsStore.set("webhook_url", "https://example.com/hook");
+    settingsStore.set("webhook_secret", "legacy");
+    await expect(getWebhookConfig()).resolves.toEqual({
+      url: "https://example.com/hook",
+      secret: "legacy",
+    });
+  });
+
+  it("conserve un ancien secret en clair préfixé v1. si le déchiffrement échoue", async () => {
+    settingsStore.set("webhook_url", "https://example.com/hook");
+    settingsStore.set("webhook_secret", "v1.pas-un-chiffre");
+    await expect(getWebhookConfig()).resolves.toEqual({
+      url: "https://example.com/hook",
+      secret: "v1.pas-un-chiffre",
+    });
+  });
+
+  it("stocke une chaîne vide pour un secret effacé", async () => {
+    await saveWebhookConfig({ url: "https://example.com/hook", secret: "" });
+    expect(settingsStore.get("webhook_secret")).toBe("");
+    await expect(getWebhookConfig()).resolves.toEqual({
+      url: "https://example.com/hook",
+      secret: "",
+    });
+  });
+});
+
+describe("sendWebhook — redirections et garde réseau", () => {
+  it("ne suit pas les redirections et échoue sur un 302", async () => {
+    settingsStore.set("webhook_url", "https://example.com/hook");
+    postMock.mockResolvedValue({ ok: false, status: 302 });
+    await expect(
+      sendWebhook("test", { title: "t", message: "m" }),
+    ).resolves.toBe(false);
+    expect(postMock).toHaveBeenCalledWith(
+      "https://example.com/hook",
+      expect.objectContaining({
+        headers: expect.any(Object),
+        body: expect.any(String),
+      }),
+    );
+    postMock.mockReset();
+  });
+
+  it("échoue proprement si le garde réseau refuse la cible", async () => {
+    settingsStore.set("webhook_url", "http://169.254.169.254/hook");
+    postMock.mockRejectedValue(new Error("Adresse link-local refusée."));
+    await expect(
+      sendWebhook("test", { title: "t", message: "m" }),
+    ).resolves.toBe(false);
+    expect(postMock).toHaveBeenCalled();
+    postMock.mockReset();
   });
 });
