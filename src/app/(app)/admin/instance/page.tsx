@@ -128,7 +128,10 @@ export default async function AdminInstancePage() {
           title={t("admin.webhookTitle")}
           subtitle={t("admin.webhookSubtitle")}
         />
-        <WebhookForm url={webhook.url} secret={webhook.secret} />
+        <WebhookForm
+          url={webhook.url}
+          hasSecret={Boolean(webhook.secret)}
+        />
       </Card>
 
       <Card>

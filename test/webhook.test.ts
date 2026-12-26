@@ -1,14 +1,42 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { settingsStore, getSettingMock, setSettingMock } = vi.hoisted(() => {
+  const settingsStore = new Map<string, string>();
+  return {
+    settingsStore,
+    getSettingMock: vi.fn(async (key: string) => settingsStore.get(key) ?? null),
+    setSettingMock: vi.fn(async (key: string, value: string) => {
+      settingsStore.set(key, value);
+    }),
+  };
+});
 
 vi.mock("@/lib/db", () => ({ prisma: {} }));
-vi.mock("@/lib/log", () => ({ logEvent: vi.fn() }));
+vi.mock("@/lib/log", () => ({ logEvent: vi.fn(async () => undefined) }));
+vi.mock("@/lib/settings", () => ({
+  getSetting: getSettingMock,
+  setSetting: setSettingMock,
+}));
 
 import {
   buildWebhookRequest,
+  getWebhookConfig,
   isWebhookUrl,
+  saveWebhookConfig,
+  sendWebhook,
   signWebhook,
   type WebhookPayload,
 } from "@/lib/webhook";
+
+beforeEach(() => {
+  settingsStore.clear();
+  getSettingMock.mockClear();
+  setSettingMock.mockClear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const PAYLOAD: WebhookPayload = {
   event: "sync.completed",
@@ -94,5 +122,65 @@ describe("signWebhook", () => {
 
   it("renvoie null sans secret", () => {
     expect(signWebhook("", "{}")).toBeNull();
+  });
+});
+
+describe("stockage chiffré du secret webhook", () => {
+  it("chiffre le secret au repos et le déchiffre à la lecture", async () => {
+    await saveWebhookConfig({
+      url: "https://example.com/hook",
+      secret: "s3cret",
+    });
+    expect(settingsStore.get("webhook_secret")).toMatch(/^v1\./);
+    expect(settingsStore.get("webhook_secret")).not.toContain("s3cret");
+    await expect(getWebhookConfig()).resolves.toEqual({
+      url: "https://example.com/hook",
+      secret: "s3cret",
+    });
+  });
+
+  it("lit un ancien secret en clair (compatibilité)", async () => {
+    settingsStore.set("webhook_url", "https://example.com/hook");
+    settingsStore.set("webhook_secret", "legacy");
+    await expect(getWebhookConfig()).resolves.toEqual({
+      url: "https://example.com/hook",
+      secret: "legacy",
+    });
+  });
+
+  it("stocke une chaîne vide pour un secret effacé", async () => {
+    await saveWebhookConfig({ url: "https://example.com/hook", secret: "" });
+    expect(settingsStore.get("webhook_secret")).toBe("");
+    await expect(getWebhookConfig()).resolves.toEqual({
+      url: "https://example.com/hook",
+      secret: "",
+    });
+  });
+});
+
+describe("sendWebhook — redirections", () => {
+  it("ne suit pas les redirections et échoue sur un 302", async () => {
+    settingsStore.set("webhook_url", "https://example.com/hook");
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 302 }));
+    await expect(
+      sendWebhook("test", { title: "t", message: "m" }),
+    ).resolves.toBe(false);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "https://example.com/hook",
+      expect.objectContaining({ redirect: "manual" }),
+    );
+  });
+
+  it("refuse une cible link-local/métadonnées sans appel réseau", async () => {
+    settingsStore.set("webhook_url", "http://169.254.169.254/hook");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(null, { status: 200 }),
+    );
+    await expect(
+      sendWebhook("test", { title: "t", message: "m" }),
+    ).resolves.toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

@@ -48,6 +48,84 @@ export function isPrivateIp(ip: string): boolean {
   return true;
 }
 
+/**
+ * Plages link-local / métadonnées cloud / unspecified. Contrairement à
+ * `isPrivateIp`, le LAN (RFC1918) et le loopback restent autorisés : les URLs
+ * administrateur (webhook, SMTP, OpenObserve auto-hébergés) ciblent souvent
+ * des services LAN.
+ */
+export function isLinkLocalOrMetadataIp(ip: string): boolean {
+  const normalized = ip.trim().replace(/^\[|\]$/g, "");
+  const version = isIP(normalized);
+  if (version === 4) {
+    const [a, b] = normalized.split(".").map(Number);
+    return a === 0 || (a === 169 && b === 254);
+  }
+  if (version === 6) {
+    const lower = normalized.toLowerCase();
+    if (lower === "::") return true;
+    if (/^fe[89ab][0-9a-f]?:/.test(lower)) return true; // fe80::/10
+    if (lower.startsWith("::ffff:")) {
+      const rest = lower.slice("::ffff:".length);
+      return isIP(rest) === 4 ? isLinkLocalOrMetadataIp(rest) : false;
+    }
+    return false;
+  }
+  return false;
+}
+
+function parseAdminHttpUrl(raw: string): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("URL invalide.");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("Protocole non autorisé.");
+  }
+  return url;
+}
+
+/**
+ * Valide une cible http(s) administrateur : refuse les adresses
+ * link-local/métadonnées (résolution DNS incluse), sans bloquer LAN/loopback.
+ */
+export async function assertNotLinkLocalTarget(raw: string): Promise<URL> {
+  const url = parseAdminHttpUrl(raw);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  if (isIP(host)) {
+    if (isLinkLocalOrMetadataIp(host)) {
+      throw new Error("Adresse link-local ou métadonnées refusée.");
+    }
+    return url;
+  }
+  const addresses = await lookup(host, { all: true }).catch(() => []);
+  if (
+    addresses.length === 0 ||
+    addresses.some((entry) => isLinkLocalOrMetadataIp(entry.address))
+  ) {
+    throw new Error("Hôte non autorisé ou introuvable.");
+  }
+  return url;
+}
+
+/** Variante pour un nom d'hôte nu (SMTP) : refuse link-local/métadonnées. */
+export async function assertNotLinkLocalHost(rawHost: string): Promise<void> {
+  const host = rawHost.trim().replace(/^\[|\]$/g, "");
+  if (!host) throw new Error("Hôte invalide.");
+  if (isIP(host)) {
+    if (isLinkLocalOrMetadataIp(host)) {
+      throw new Error("Hôte link-local ou métadonnées refusé.");
+    }
+    return;
+  }
+  const addresses = await lookup(host, { all: true }).catch(() => []);
+  if (addresses.some((entry) => isLinkLocalOrMetadataIp(entry.address))) {
+    throw new Error("Hôte link-local ou métadonnées refusé.");
+  }
+}
+
 /** Hôtes textuellement réservés (suffixes locaux). */
 function isBlockedHostname(host: string): boolean {
   const h = host.toLowerCase();

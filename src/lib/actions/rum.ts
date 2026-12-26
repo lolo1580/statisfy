@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { getCurrentUser } from "../auth/dal";
+import { assertNotLinkLocalTarget } from "../net";
 import { getI18n } from "@/i18n/server";
 import { encryptJson } from "../crypto";
 import { setSetting } from "../settings";
@@ -142,6 +143,12 @@ export async function testRumConnection(
   target.searchParams.set("o2-api-key", token);
   target.searchParams.set("o2-evp-origin", "browser");
   target.searchParams.set("o2-request-id", randomUUID());
+
+  try {
+    await assertNotLinkLocalTarget(target.origin);
+  } catch {
+    return { error: t("admin.rumInvalidUrl") };
+  }
 
   try {
     const response = await fetch(target, {

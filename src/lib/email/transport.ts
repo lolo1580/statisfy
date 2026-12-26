@@ -3,6 +3,7 @@ import "server-only";
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import { logEvent } from "../log";
+import { assertNotLinkLocalHost } from "../net";
 import {
   fromAddress,
   getSmtpSettings,
@@ -75,6 +76,7 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
   }
 
   try {
+    await assertNotLinkLocalHost(settings.host);
     await getTransport(settings).sendMail({
       from: fromAddress(settings),
       to: message.to,
@@ -111,6 +113,7 @@ export async function sendTestEmail(
 
   const transport = createTransport(settings, false);
   try {
+    await assertNotLinkLocalHost(settings.host);
     await transport.verify();
     await transport.sendMail({
       from: fromAddress(settings),
