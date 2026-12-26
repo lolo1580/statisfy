@@ -112,16 +112,12 @@ export function mapYourSpotifyData(data: YourSpotifyData): {
     plays.push({
       provider: "spotify",
       origin: "import",
-      externalTrackId: info.id,
-      externalArtistId: info.primaryArtistId,
-      externalAlbumId: info.albumId,
+      // Un dump importé n'est pas une source fiable pour les IDs externes ni
+      // pour les images/genres des entités globales (enrichissement serveur).
       trackName: track?.name ?? "Unknown track",
       artistName: artist?.name ?? "Unknown artist",
       albumName: album?.name,
       durationMs: track?.durationMs,
-      imageUrl: album?.image,
-      artistImageUrl: artist?.image,
-      genres: artist?.genres,
       playedAt,
       msPlayed:
         typeof info.durationMs === "number" ? info.durationMs : undefined,

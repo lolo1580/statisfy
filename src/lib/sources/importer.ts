@@ -103,10 +103,9 @@ export function parseSpotifyHistory(text: string): RawPlay[] {
     const playedAt = parseDate(rawDate);
     if (!playedAt) continue;
 
-    const uri = firstString(record.spotify_track_uri);
-    const externalTrackId = uri?.startsWith("spotify:track:")
-      ? uri.split(":").pop() || undefined
-      : undefined;
+    // L'URI `spotify_track_uri` provient du fichier envoyé par l'utilisateur :
+    // un ID forgé permettrait de détourner une entité globale. On ne fait donc
+    // jamais confiance aux IDs externes d'un import.
 
     // Métadonnées de comportement : présentes uniquement dans l'export étendu.
     const platform = isExtended ? firstString(record.platform) : undefined;
@@ -125,7 +124,6 @@ export function parseSpotifyHistory(text: string): RawPlay[] {
     plays.push({
       provider: "spotify",
       origin: "import",
-      externalTrackId,
       trackName,
       artistName,
       albumName,

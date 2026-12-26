@@ -37,8 +37,13 @@ describe("mapYourSpotifyData", () => {
     expect(plays[0].origin).toBe("import");
     expect(plays[0].artistName).toBe("Artiste");
     expect(plays[0].albumName).toBe("Album");
-    expect(plays[0].imageUrl).toBe("https://cdn/album.jpg");
-    expect(plays[0].artistImageUrl).toBe("https://cdn/artist.jpg");
+    // Un import utilisateur ne fournit ni IDs externes ni métadonnées globales.
+    expect(plays[0].externalTrackId).toBeUndefined();
+    expect(plays[0].externalArtistId).toBeUndefined();
+    expect(plays[0].externalAlbumId).toBeUndefined();
+    expect(plays[0].imageUrl).toBeUndefined();
+    expect(plays[0].artistImageUrl).toBeUndefined();
+    expect(plays[0].genres).toBeUndefined();
   });
 
   it("normalise les dates Extended JSON de mongoexport ({ $date })", () => {
