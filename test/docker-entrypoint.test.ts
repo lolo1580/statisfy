@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SCRIPT = fileURLToPath(new URL("../docker-entrypoint.sh", import.meta.url));
+const SCRIPT = fileURLToPath(
+  new URL("../docker-entrypoint.sh", import.meta.url),
+);
 
 function setupFakePrisma(options: { deployExit: number; drift: boolean }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statisfy-entry-"));
@@ -36,7 +38,7 @@ afterEach(() => {
 function runEntrypoint(dir: string) {
   return spawnSync("sh", [SCRIPT], {
     env: {
-      PATH: process.env.PATH ?? "",
+      ...process.env,
       PRISMA_CLI_DIR: dir,
       PORT: "3000",
     },

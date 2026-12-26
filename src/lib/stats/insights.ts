@@ -150,7 +150,7 @@ export async function getRecords(
   // retard sur la dernière écoute.
   const stored = await getStoredDailyStats(userId);
   const daily =
-    stored.length > 0 && (await aggregatesAreFresh(userId, timeZone, "user"))
+    stored.length > 0 && (await aggregatesAreFresh(userId, timeZone))
       ? stored
       : await getActiveDays(userId, timeZone);
   return computeRecords(daily, dayKey(new Date(), timeZone));

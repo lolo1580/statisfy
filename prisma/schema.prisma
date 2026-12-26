@@ -77,6 +77,7 @@ model User {
   dailyStats  UserDailyStat[]
   artistDailyStats UserArtistDailyStat[]
   trackDailyStats  UserTrackDailyStat[]
+  statsState  UserStatsState?
   jobs        Job[]
   logs        LogEntry[]
 
@@ -279,6 +280,18 @@ model UserTrackDailyStat {
 
   @@id([userId, trackId, day])
   @@index([userId, day])
+}
+
+/// État de validité des agrégats quotidiens d'un utilisateur : fuseau utilisé,
+/// drapeau `stale` (mutation en cours ou échouée) et date de dernière
+/// reconstruction complète.
+model UserStatsState {
+  userId     String   @id
+  timezone   String
+  stale      Boolean  @default(false)
+  computedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // Table de correspondance identifiants fournisseurs -> entités internes.

@@ -262,7 +262,15 @@ export async function updateTimezone(
   } catch {
     return { error: t("err.invalidTimezone") };
   }
-  await prisma.user.update({ where: { id: user.id }, data: { timezone } });
+  // Le changement de fuseau et l'invalidation des agrégats sont atomiques :
+  // un crash avant la reconstruction laisse l'état `stale` (repli sur `Play`).
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { timezone } }),
+    prisma.userStatsState.updateMany({
+      where: { userId: user.id },
+      data: { stale: true },
+    }),
+  ]);
   // Les jours locaux changent : on reconstruit les agrégats quotidiens. En cas
   // d'échec, on les supprime pour que les lectures utilisent les écoutes brutes.
   try {

@@ -118,7 +118,11 @@ describe("restoreWithSafetyBackup", () => {
         cb: ExecCallback,
       ) => {
         if (cmd === "pg_dump") {
-          cb(new Error(`Command failed: pg_dump ${args.join(" ")}`), "", "boom");
+          cb(
+            new Error(`Command failed: pg_dump ${args.join(" ")}`),
+            "",
+            "boom",
+          );
         } else {
           cb(null, "", "");
         }

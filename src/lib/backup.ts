@@ -138,14 +138,7 @@ async function dumpDatabase(target: string): Promise<void> {
   try {
     await runPg(
       "pg_dump",
-      [
-        "--format",
-        "custom",
-        "--no-owner",
-        "--no-privileges",
-        "--file",
-        target,
-      ],
+      ["--format", "custom", "--no-owner", "--no-privileges", "--file", target],
       env,
     );
     // Vérifie que le dump est lisible (table des matières) : un dump tronqué ou

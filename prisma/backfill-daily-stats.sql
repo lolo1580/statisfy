@@ -57,4 +57,8 @@ GROUP BY 1, 2, 3
 ON CONFLICT ("userId", "trackId", "day") DO UPDATE
   SET "plays" = EXCLUDED."plays", "msPlayed" = EXCLUDED."msPlayed";
 
+DELETE FROM "UserStatsState";
+INSERT INTO "UserStatsState" ("userId", "timezone", "stale", "computedAt")
+SELECT "id", "timezone", false, now() FROM "User";
+
 COMMIT;

@@ -28,6 +28,9 @@ export async function recountPlays(ratio: number): Promise<RecountResult> {
         AND "Track"."durationMs" IS NOT NULL
         AND "Track"."durationMs" > 0
     `,
+    // Les agrégats ne sont plus valides tant que la reconstruction complète
+    // n'a pas réécrit l'état (un crash laisse l'état absent → repli sur `Play`).
+    prisma.userStatsState.deleteMany({}),
   ]);
 
   // Toutes les écoutes sont concernées : on reconstruit les agrégats

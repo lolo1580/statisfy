@@ -2,7 +2,6 @@ import "server-only";
 
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db";
-import { dayKey } from "../format";
 import type { DailyStat } from "./timeline";
 
 /**
@@ -65,6 +64,7 @@ function chunks<T>(items: readonly T[], size: number): T[][] {
 export async function refreshUserStats(userId: string): Promise<void> {
   const timeZone = await userTimeZone(userId);
   if (!timeZone) return;
+  const computedAt = new Date();
 
   await prisma.$transaction([
     prisma.userDailyStat.deleteMany({ where: { userId } }),
@@ -110,6 +110,11 @@ export async function refreshUserStats(userId: string): Promise<void> {
         GROUP BY 2, 3
       `,
     ),
+    prisma.userStatsState.upsert({
+      where: { userId },
+      create: { userId, timezone: timeZone, stale: false, computedAt },
+      update: { timezone: timeZone, stale: false, computedAt },
+    }),
   ]);
 }
 
@@ -193,7 +198,16 @@ export async function refreshUserStatsForDays(
 ): Promise<void> {
   const timeZone = await userTimeZone(userId);
   if (!timeZone) return;
+  const state = await prisma.userStatsState.findUnique({ where: { userId } });
+  if (!state || state.timezone !== timeZone) {
+    await refreshUserStats(userId);
+    return;
+  }
   await refreshDays(userId, timeZone, days);
+  await prisma.userStatsState.update({
+    where: { userId },
+    data: { stale: false, computedAt: new Date() },
+  });
 }
 
 /**
@@ -208,6 +222,11 @@ export async function refreshUserStatsForRange(
 ): Promise<void> {
   const timeZone = await userTimeZone(userId);
   if (!timeZone) return;
+  const state = await prisma.userStatsState.findUnique({ where: { userId } });
+  if (!state || state.timezone !== timeZone) {
+    await refreshUserStats(userId);
+    return;
+  }
 
   const rows = await prisma.$queryRaw<Array<{ day: string }>>(
     Prisma.sql`
@@ -225,6 +244,10 @@ export async function refreshUserStatsForRange(
     timeZone,
     rows.map((row) => row.day),
   );
+  await prisma.userStatsState.update({
+    where: { userId },
+    data: { stale: false, computedAt: new Date() },
+  });
 }
 
 /** Supprime les agrégats d'un utilisateur (repli forcé sur `Play`). */
@@ -233,6 +256,7 @@ export async function dropUserStats(userId: string): Promise<void> {
     prisma.userDailyStat.deleteMany({ where: { userId } }),
     prisma.userArtistDailyStat.deleteMany({ where: { userId } }),
     prisma.userTrackDailyStat.deleteMany({ where: { userId } }),
+    prisma.userStatsState.deleteMany({ where: { userId } }),
   ]);
 }
 
@@ -242,6 +266,7 @@ export async function dropAllStats(): Promise<void> {
     prisma.userDailyStat.deleteMany({}),
     prisma.userArtistDailyStat.deleteMany({}),
     prisma.userTrackDailyStat.deleteMany({}),
+    prisma.userStatsState.deleteMany({}),
   ]);
 }
 
@@ -254,62 +279,34 @@ export async function refreshAllUserStats(): Promise<number> {
   return users.length;
 }
 
-/** Dernier jour local où l'utilisateur possède une écoute comptée. */
-export async function getLatestCountedPlayDay(
-  userId: string,
-  timeZone: string,
-): Promise<string | null> {
-  const row = await prisma.play.findFirst({
-    where: { userId, counted: true },
-    orderBy: { playedAt: "desc" },
-    select: { playedAt: true },
+/**
+ * Marque les agrégats de l'utilisateur comme `stale` avant une mutation
+ * (sync/import). Retourne `true` si l'état était frais dans le bon fuseau :
+ * un rafraîchissement incrémental est alors sûr. Sinon, une reconstruction
+ * complète est nécessaire.
+ */
+export async function beginUserStatsUpdate(userId: string): Promise<boolean> {
+  const timeZone = await userTimeZone(userId);
+  if (!timeZone) return false;
+  const claimed = await prisma.userStatsState.updateMany({
+    where: { userId, timezone: timeZone, stale: false },
+    data: { stale: true },
   });
-  return row ? dayKey(row.playedAt, timeZone) : null;
-}
-
-/** Dernier jour présent dans une table d'agrégats (toutes entités confondues). */
-export async function getLastAggregateDay(
-  userId: string,
-  kind: "user" | "artist" | "track",
-): Promise<string | null> {
-  if (kind === "user") {
-    const row = await prisma.userDailyStat.findFirst({
-      where: { userId },
-      orderBy: { day: "desc" },
-      select: { day: true },
-    });
-    return row?.day ?? null;
-  }
-  if (kind === "artist") {
-    const row = await prisma.userArtistDailyStat.findFirst({
-      where: { userId },
-      orderBy: { day: "desc" },
-      select: { day: true },
-    });
-    return row?.day ?? null;
-  }
-  const row = await prisma.userTrackDailyStat.findFirst({
+  if (claimed.count === 1) return true;
+  await prisma.userStatsState.updateMany({
     where: { userId },
-    orderBy: { day: "desc" },
-    select: { day: true },
+    data: { stale: true },
   });
-  return row?.day ?? null;
+  return false;
 }
 
-/** Vrai si les agrégats couvrent bien la dernière écoute de l'utilisateur. */
+/** Vrai si les agrégats ont été reconstruits dans le fuseau courant et sont à jour. */
 export async function aggregatesAreFresh(
   userId: string,
   timeZone: string,
-  kind: "user" | "artist" | "track",
-  expectedDay?: string,
 ): Promise<boolean> {
-  const lastAggregateDay = await getLastAggregateDay(userId, kind);
-  if (expectedDay) {
-    return Boolean(lastAggregateDay && lastAggregateDay >= expectedDay);
-  }
-  const latestPlayDay = await getLatestCountedPlayDay(userId, timeZone);
-  if (!latestPlayDay) return lastAggregateDay === null;
-  return Boolean(lastAggregateDay && lastAggregateDay >= latestPlayDay);
+  const state = await prisma.userStatsState.findUnique({ where: { userId } });
+  return Boolean(state && state.timezone === timeZone && !state.stale);
 }
 
 function toDailyStats(

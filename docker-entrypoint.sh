@@ -87,7 +87,13 @@ if [ -n "${DATABASE_URL:-}" ] && command -v psql >/dev/null 2>&1; then
     or (select count(*) from "Play" where "counted") <> (select coalesce(sum("plays"), 0) from "UserArtistDailyStat")
     or (select coalesce(sum("msPlayed"), 0) from "Play" where "counted") <> (select coalesce(sum("msPlayed"), 0) from "UserArtistDailyStat")
     or (select count(*) from "Play" where "counted") <> (select coalesce(sum("plays"), 0) from "UserTrackDailyStat")
-    or (select coalesce(sum("msPlayed"), 0) from "Play" where "counted") <> (select coalesce(sum("msPlayed"), 0) from "UserTrackDailyStat")' 2>/dev/null); then
+    or (select coalesce(sum("msPlayed"), 0) from "Play" where "counted") <> (select coalesce(sum("msPlayed"), 0) from "UserTrackDailyStat")
+    or (select count(*) from "UserStatsState") <> (select count(*) from "User")
+    or exists (
+      select 1 from "User" u
+      left join "UserStatsState" s on s."userId" = u."id"
+      where s."userId" is null or s."stale" or s."timezone" <> u."timezone"
+    )' 2>/dev/null); then
     daily_rows="skip"
   else
     daily_rows=$(printf '%s' "$daily_rows" | tr -d '[:space:]')

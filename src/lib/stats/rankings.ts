@@ -229,8 +229,7 @@ async function rankedIds(
 ): Promise<{ plays: RankedId[]; time: RankedId[] }> {
   const bounds = timeZone ? rangeDayBounds(range, timeZone) : null;
   if (bounds && timeZone) {
-    const kind = column === "trackId" ? "track" : "artist";
-    if (await aggregatesAreFresh(userId, timeZone, kind, bounds.toDay)) {
+    if (await aggregatesAreFresh(userId, timeZone)) {
       const result = await rankedAggregateIds(userId, bounds, limit, column);
       if (result.plays.length > 0 || result.time.length > 0) return result;
     }
@@ -426,12 +425,7 @@ async function collectGenreTotals(
   const canUseAggregates =
     bounds !== null &&
     Boolean(timeZone) &&
-    (await aggregatesAreFresh(
-      userId,
-      timeZone as string,
-      "artist",
-      bounds?.toDay,
-    ));
+    (await aggregatesAreFresh(userId, timeZone as string));
 
   if (canUseAggregates && bounds) {
     const conditions: Prisma.Sql[] = [Prisma.sql`"userId" = ${userId}`];

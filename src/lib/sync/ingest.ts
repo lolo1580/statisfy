@@ -5,8 +5,8 @@ import { isPlayCounted } from "../play-counting";
 import { getMinListenRatio } from "../settings";
 import { invalidateUserStats } from "../stats/cached";
 import {
+  beginUserStatsUpdate,
   dropUserStats,
-  getLastAggregateDay,
   refreshUserStats,
   refreshUserStatsForRange,
 } from "../stats/daily-store";
@@ -465,6 +465,7 @@ export async function ingestPlays(
 
   let minPlayedAt: Date | null = null;
   let maxPlayedAt: Date | null = null;
+  let canIncrement: boolean | null = null;
 
   for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
     const chunk = rows.slice(i, i + CHUNK_SIZE);
@@ -484,6 +485,12 @@ export async function ingestPlays(
         minPlayedAt = row.playedAt;
       if (!maxPlayedAt || row.playedAt > maxPlayedAt)
         maxPlayedAt = row.playedAt;
+    }
+
+    // Marque les agrégats `stale` avant d'insérer : si le processus s'arrête
+    // avant le rafraîchissement, les lectures retomberont sur `Play`.
+    if (canIncrement === null) {
+      canIncrement = await beginUserStatsUpdate(userId);
     }
 
     try {
@@ -518,29 +525,23 @@ export async function ingestPlays(
   // avoir été rafraîchis pendant la résolution.
   if (minPlayedAt && maxPlayedAt) {
     try {
-      // Si les agrégats ont été supprimés (échec précédent, recalcul, etc.),
-      // on repart d'une reconstruction complète plutôt que de ne remplir que
-      // les nouveaux jours.
-      const [userAgg, artistAgg, trackAgg] = await Promise.all([
-        getLastAggregateDay(userId, "user"),
-        getLastAggregateDay(userId, "artist"),
-        getLastAggregateDay(userId, "track"),
-      ]);
-      if (!userAgg || !artistAgg || !trackAgg) {
-        await refreshUserStats(userId);
-      } else {
+      // Incrémental uniquement si l'état était frais avant la mutation et si
+      // le fuseau n'a pas changé ; sinon reconstruction complète.
+      if (canIncrement) {
         await refreshUserStatsForRange(
           userId,
           minPlayedAt,
           new Date(maxPlayedAt.getTime() + 1),
         );
+      } else {
+        await refreshUserStats(userId);
       }
     } catch (error) {
-      // Les écoutes sont déjà insérées : un échec du rafraîchissement
-      // incrémental ne doit pas laisser des agrégats partiels. On tente une
-      // reconstruction complète de l'utilisateur avant de propager l'erreur.
+      // Les écoutes sont déjà insérées : un échec du rafraîchissement ne doit
+      // pas laisser des agrégats partiels. On tente une reconstruction
+      // complète de l'utilisateur avant de propager l'erreur.
       console.error(
-        "[ingest] rafraîchissement incrémental échoué, reconstruction complète",
+        "[ingest] rafraîchissement échoué, reconstruction complète",
         error,
       );
       try {
